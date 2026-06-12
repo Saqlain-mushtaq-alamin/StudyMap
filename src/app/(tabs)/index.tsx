@@ -1,31 +1,229 @@
-import { View, Text, StyleSheet } from 'react-native';
-import { COLORS, SPACING, FONT_SIZE } from '../../constants/theme';
+import { useState, useCallback } from 'react';
+import { View, Text, StyleSheet, FlatList, Pressable } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../../constants/theme';
+import {
+  getActiveSubjects,
+  getTodaysTotalStudySeconds,
+  getStreak,
+} from '../../db/queries';
+import { buildDailyPlan, getNearestExam, hasHitDailyLimit } from '../../utils/planner';
+import { ExamCountdown } from '../../components/ExamCountdown';
+import { SubjectCard } from '../../components/SubjectCard';
+import { StreakBadge } from '../../components/StreakBadge';
+import type { PlannedSubject, Subject } from '../../types';
+
+function getGreeting(): string {
+  const hour = new Date().getHours();
+  if (hour < 12) return "Good morning, let's study";
+  if (hour < 17) return "Good afternoon, let's study";
+  if (hour < 21) return "Good evening, let's study";
+  return "Studying late? Keep it short"; // After 9 PM, gentle nudge
+}
+
+function daysUntil(examDate: string): number {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const exam = new Date(examDate);
+  exam.setHours(0, 0, 0, 0);
+  return Math.round((exam.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+}
 
 export default function TodayScreen() {
+  const router = useRouter();
+  const [plan, setPlan] = useState<PlannedSubject[]>([]);
+  const [nearestExam, setNearestExam] = useState<Subject | null>(null);
+  const [todaySeconds, setTodaySeconds] = useState(0);
+  const [streak, setStreak] = useState(0);
+  const [hasSubjects, setHasSubjects] = useState(true);
+
+  useFocusEffect(
+    useCallback(() => {
+      const subjects = getActiveSubjects();
+      setHasSubjects(subjects.length > 0);
+      setPlan(buildDailyPlan(subjects));
+      setNearestExam(getNearestExam(subjects));
+      setTodaySeconds(getTodaysTotalStudySeconds());
+      setStreak(getStreak().current_streak);
+    }, [])
+  );
+
+  function handleStart(subject: PlannedSubject) {
+    router.push({
+      pathname: '/session',
+      params: {
+        subjectId: subject.id,
+        subjectName: subject.name,
+        subjectColor: subject.color,
+        recommendedMinutes: subject.recommended_minutes,
+      },
+    });
+  }
+
+  const dailyLimitHit = hasHitDailyLimit(todaySeconds);
+
+  if (!hasSubjects) {
+    return (
+      <View style={styles.empty}>
+        <Ionicons name="calendar-outline" size={48} color={COLORS.textHint} />
+        <Text style={styles.emptyTitle}>Nothing to study yet</Text>
+        <Text style={styles.emptySubtitle}>
+          Add your subjects and exam dates to get your personalised daily study plan.
+        </Text>
+        <Pressable style={styles.addButton} onPress={() => router.push('/add-subject')}>
+          <Text style={styles.addButtonText}>Add your first subject</Text>
+        </Pressable>
+      </View>
+    );
+  }
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Today</Text>
-      <Text style={styles.subtitle}>Your daily plan will appear here.</Text>
-    </View>
+    <FlatList
+      style={styles.container}
+      contentContainerStyle={{ padding: SPACING.md }}
+      data={dailyLimitHit ? plan : plan}
+      keyExtractor={(item) => String(item.id)}
+      ListHeaderComponent={
+        <View>
+          <View style={styles.headerRow}>
+            <Text style={styles.greeting}>{getGreeting()}</Text>
+            <StreakBadge streak={streak} />
+          </View>
+
+          {nearestExam && (
+            <View style={{ marginBottom: SPACING.md }}>
+              <ExamCountdown subject={nearestExam} daysUntil={daysUntil(nearestExam.exam_date)} />
+            </View>
+          )}
+
+          {dailyLimitHit && (
+            <View style={styles.limitCard}>
+              <Text style={styles.limitTitle}>🎉 You've studied 3 hours today.</Text>
+              <Text style={styles.limitBody}>That's your brain's optimal daily limit.</Text>
+              <Text style={styles.limitBody}>
+                Rest now — memory consolidates during sleep. Come back tomorrow with a fresh mind.
+              </Text>
+              <Pressable onPress={() => router.push('/(tabs)/stats')}>
+                <Text style={styles.limitLink}>Tap to see your progress</Text>
+              </Pressable>
+            </View>
+          )}
+
+          <Text style={styles.sectionTitle}>Today's plan</Text>
+
+          {dailyLimitHit && (
+            <Text style={styles.moreTomorrow}>More study tomorrow.</Text>
+          )}
+        </View>
+      }
+      renderItem={({ item }) => (
+        <View style={dailyLimitHit ? { opacity: 0.5 } : undefined}>
+          <SubjectCard subject={item} onStartPress={handleStart} />
+        </View>
+      )}
+      ListFooterComponent={
+        <Pressable style={styles.addSubjectButton} onPress={() => router.push('/add-subject')}>
+          <Text style={styles.addSubjectText}>+ Add subject</Text>
+        </Pressable>
+      }
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  container: { flex: 1, backgroundColor: COLORS.background },
+  empty: {
     flex: 1,
-    backgroundColor: COLORS.background,
     alignItems: 'center',
     justifyContent: 'center',
     padding: SPACING.lg,
   },
-  title: {
-    fontSize: FONT_SIZE.xl,
+  emptyTitle: {
+    fontSize: FONT_SIZE.lg,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+    marginTop: SPACING.md,
+    textAlign: 'center',
+  },
+  emptySubtitle: {
+    fontSize: FONT_SIZE.base,
+    color: COLORS.textSecondary,
+    marginTop: SPACING.xs,
+    textAlign: 'center',
+  },
+  addButton: {
+    marginTop: SPACING.lg,
+    backgroundColor: COLORS.primary,
+    borderRadius: BORDER_RADIUS.md,
+    paddingHorizontal: SPACING.lg,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addButtonText: {
+    color: '#FFFFFF',
+    fontWeight: '700',
+    fontSize: FONT_SIZE.base,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: SPACING.md,
+  },
+  greeting: {
+    fontSize: FONT_SIZE.lg,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    flexShrink: 1,
+  },
+  sectionTitle: {
+    fontSize: FONT_SIZE.lg,
     fontWeight: '700',
     color: COLORS.textPrimary,
     marginBottom: SPACING.sm,
   },
-  subtitle: {
+  limitCard: {
+    backgroundColor: '#E1F5EE',
+    borderRadius: BORDER_RADIUS.md,
+    padding: SPACING.md,
+    marginBottom: SPACING.md,
+  },
+  limitTitle: {
     fontSize: FONT_SIZE.base,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    marginBottom: SPACING.xs,
+  },
+  limitBody: {
+    fontSize: FONT_SIZE.sm,
     color: COLORS.textSecondary,
+    marginBottom: SPACING.xs,
+  },
+  limitLink: {
+    fontSize: FONT_SIZE.sm,
+    color: COLORS.primary,
+    fontWeight: '700',
+    marginTop: SPACING.xs,
+  },
+  moreTomorrow: {
+    fontSize: FONT_SIZE.sm,
+    color: COLORS.textSecondary,
+    marginBottom: SPACING.sm,
+  },
+  addSubjectButton: {
+    marginTop: SPACING.md,
+    minHeight: 44,
+    borderRadius: BORDER_RADIUS.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  addSubjectText: {
+    fontSize: FONT_SIZE.base,
+    fontWeight: '700',
+    color: COLORS.primary,
   },
 });
