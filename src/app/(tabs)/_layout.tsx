@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import { Stack } from 'expo-router';
-import { initDatabase } from '../db/schema';
-import { getAppState } from '../db/queries';
-import { checkAndDecayStreak } from '../utils/streak';
+import { getAppState } from '../../db/queries';
+import { checkAndDecayStreak } from '../../utils/streak';
+import { initDatabase } from '../../db/schema';
 
 export default function RootLayout() {
   useEffect(() => {
