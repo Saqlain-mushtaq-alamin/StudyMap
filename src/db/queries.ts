@@ -64,6 +64,10 @@ export function addSession(
   return result.lastInsertRowId;
 }
 
+export function updateSessionNote(sessionId: number, note: string): void {
+  db.runSync(`UPDATE sessions SET note = ? WHERE id = ?`, [note, sessionId]);
+}
+
 export function getSessionsForSubject(subjectId: number): Session[] {
   return db.getAllSync<Session>(
     `SELECT * FROM sessions WHERE subject_id = ? ORDER BY studied_at DESC`,
