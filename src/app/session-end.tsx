@@ -1,12 +1,13 @@
 import { useState, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, TextInput, Pressable } from 'react-native';
+import { View, Text, StyleSheet, TextInput, Pressable, Modal, Animated, AccessibilityInfo } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../constants/theme';
-import { addSession, updateSessionNote, getSubjectById } from '../db/queries';
+import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS, ANIMATION } from '../constants/theme';
+import { addSession, updateSessionNote, getSubjectById, getStreak } from '../db/queries';
 import { calcReadiness } from '../utils/readiness';
-import { updateStreakAfterSession } from '../utils/streak';
+import { updateStreakAfterSession, checkForMilestone } from '../utils/streak';
 import { ReadinessBar } from '../components/ReadinessBar';
+import type { StreakMilestone } from '../types';
 
 function formatDuration(seconds: number): string {
   const hours   = Math.floor(seconds / 3600);
@@ -41,8 +42,11 @@ export default function SessionEndScreen() {
   const [note, setNote] = useState('');
   const [readinessPercent, setReadinessPercent] = useState(0);
   const [prevReadinessPercent, setPrevReadinessPercent] = useState(0);
+  const [milestone, setMilestone] = useState<StreakMilestone | null>(null);
+  const [reduceMotion, setReduceMotion] = useState(false);
   const sessionIdRef = useRef<number | null>(null);
   const hasRunRef = useRef(false);
+  const emojiScale = useRef(new Animated.Value(1)).current;
 
   const subjectIdNum = parseInt(subjectId, 10);
   const seconds = parseInt(durationSeconds, 10) || 0;
@@ -50,6 +54,8 @@ export default function SessionEndScreen() {
   useEffect(() => {
     if (hasRunRef.current) return;
     hasRunRef.current = true;
+
+    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => {});
 
     if (isNaN(subjectIdNum)) {
       console.error('[StudyMap] Invalid subjectId param:', subjectId);
@@ -77,10 +83,25 @@ export default function SessionEndScreen() {
       // 3. Calculate new readiness
       const after = calcReadiness(subject);
       setReadinessPercent(after);
+
+      // 4. Check for streak milestone (marks as shown immediately to prevent double-show)
+      const updatedStreak = getStreak();
+      const hitMilestone = checkForMilestone(updatedStreak.current_streak);
+      if (hitMilestone) {
+        setMilestone(hitMilestone);
+      }
     } catch (error) {
       console.error('[StudyMap] Failed to save session:', error);
     }
   }, []);
+
+  useEffect(() => {
+    if (!milestone || reduceMotion) return;
+    Animated.sequence([
+      Animated.timing(emojiScale, { toValue: 1.3, duration: 200, useNativeDriver: true }),
+      Animated.timing(emojiScale, { toValue: 1.0, duration: 200, useNativeDriver: true }),
+    ]).start();
+  }, [milestone]);
 
   function handleDone() {
     if (note.trim().length > 0 && sessionIdRef.current !== null) {
@@ -129,6 +150,23 @@ export default function SessionEndScreen() {
       <Pressable style={styles.doneButton} onPress={handleDone}>
         <Text style={styles.doneButtonText}>Done</Text>
       </Pressable>
+
+      {milestone && (
+        <Modal visible transparent animationType="fade">
+          <View style={[styles.modalBackdrop, { backgroundColor: (subjectColor || COLORS.primary) + '1A' }]}>
+            <View style={styles.modalCard}>
+              <Animated.Text style={[styles.modalEmoji, { transform: [{ scale: emojiScale }] }]}>
+                {milestone.emoji}
+              </Animated.Text>
+              <Text style={styles.modalTitle}>{milestone.title}</Text>
+              <Text style={styles.modalMessage}>{milestone.message}</Text>
+              <Pressable style={styles.modalButton} onPress={() => setMilestone(null)}>
+                <Text style={styles.modalButtonText}>Keep it going →</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
+      )}
     </View>
   );
 }
@@ -213,6 +251,51 @@ const styles = StyleSheet.create({
   doneButtonText: {
     color: '#FFFFFF',
     fontSize: FONT_SIZE.lg,
+    fontWeight: '700',
+  },
+  modalBackdrop: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: SPACING.lg,
+  },
+  modalCard: {
+    backgroundColor: COLORS.background,
+    borderRadius: BORDER_RADIUS.lg,
+    padding: SPACING.xl,
+    alignItems: 'center',
+    width: '100%',
+    maxWidth: 360,
+  },
+  modalEmoji: {
+    fontSize: 72,
+    marginBottom: SPACING.md,
+  },
+  modalTitle: {
+    fontSize: FONT_SIZE.xl,
+    fontWeight: '800',
+    color: COLORS.textPrimary,
+    marginBottom: SPACING.sm,
+    textAlign: 'center',
+  },
+  modalMessage: {
+    fontSize: FONT_SIZE.base,
+    color: COLORS.textSecondary,
+    textAlign: 'center',
+    lineHeight: 22,
+    marginBottom: SPACING.lg,
+  },
+  modalButton: {
+    minHeight: 48,
+    borderRadius: BORDER_RADIUS.md,
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: SPACING.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalButtonText: {
+    color: '#FFFFFF',
+    fontSize: FONT_SIZE.base,
     fontWeight: '700',
   },
 });
