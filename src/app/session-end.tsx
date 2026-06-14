@@ -111,7 +111,7 @@ export default function SessionEndScreen() {
         console.error('[StudyMap] Failed to save note:', error);
       }
     }
-    router.replace('/(tabs)/');
+    router.replace("/");
   }
 
   return (

@@ -80,7 +80,7 @@ export default function OnboardingScreen() {
 
     if (skipScreen4) {
       setAppState('has_completed_onboarding', '1');
-      router.replace('/(tabs)/');
+      router.replace("/");
       return;
     }
     goToScreen(4);
@@ -96,7 +96,7 @@ export default function OnboardingScreen() {
     const isoDate = examDate!.toISOString().split('T')[0];
     addSubject(name.trim(), isoDate, difficulty);
     setAppState('has_completed_onboarding', '1');
-    router.replace('/(tabs)/');
+    router.replace("/");
   }
 
   return (
