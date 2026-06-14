@@ -1,6 +1,7 @@
 // utils/streak.ts
-import { getStreak, updateStreak } from '../db/queries';
-import type { StreakRecord } from '../types';
+import { getStreak, updateStreak, hasMilestoneBeenShown, markMilestoneShown } from '../db/queries';
+import { STREAK_MILESTONES } from '../constants/streakMilestones';
+import type { StreakRecord, StreakMilestone } from '../types';
 
 /**
  * Called after every successful study session (from session-end screen).
@@ -104,4 +105,22 @@ function getMondayOfCurrentWeek(): string {
   const diff = d.getDate() - day + (day === 0 ? -6 : 1); // Adjust to Monday
   d.setDate(diff);
   return d.toISOString().split('T')[0];
+}
+
+// ─── MILESTONES (Phase 2) ───────────────────────────────────────────────────────
+
+/**
+ * Call this immediately after updateStreakAfterSession().
+ * Returns the milestone object if the current streak hits a milestone
+ * that hasn't been shown yet. Returns null otherwise.
+ *
+ * The caller (session-end screen) is responsible for showing the celebration.
+ */
+export function checkForMilestone(currentStreak: number): StreakMilestone | null {
+  const milestone = STREAK_MILESTONES.find(m => m.day === currentStreak);
+  if (!milestone) return null;
+  if (hasMilestoneBeenShown(milestone.day)) return null;
+
+  markMilestoneShown(milestone.day);
+  return milestone;
 }
