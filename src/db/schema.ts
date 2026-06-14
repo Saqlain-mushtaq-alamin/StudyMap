@@ -43,6 +43,22 @@ export function initDatabase(): void {
     INSERT OR IGNORE INTO app_state (key, value) VALUES ('has_completed_onboarding', '0');
     INSERT OR IGNORE INTO app_state (key, value) VALUES ('daily_reminder_hour', '19');
     INSERT OR IGNORE INTO app_state (key, value) VALUES ('daily_reminder_minute', '0');
+
+    -- Phase 2 additions
+    CREATE TABLE IF NOT EXISTS preferences (
+      key   TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS streak_milestones_shown (
+      milestone INTEGER PRIMARY KEY
+    );
+
+    INSERT OR IGNORE INTO preferences (key, value) VALUES ('pomodoro_mode_enabled', 'false');
+    INSERT OR IGNORE INTO preferences (key, value) VALUES ('daily_study_goal_minutes', '180');
+    INSERT OR IGNORE INTO preferences (key, value) VALUES ('reminder_enabled', 'true');
+    INSERT OR IGNORE INTO preferences (key, value) VALUES ('reminder_hour', '19');
+    INSERT OR IGNORE INTO preferences (key, value) VALUES ('reminder_minute', '0');
   `);
 }
 
