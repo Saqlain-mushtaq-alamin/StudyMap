@@ -1,32 +1,32 @@
-import { useEffect } from 'react';
-import { Stack } from 'expo-router';
-import { getAppState } from '../../db/queries';
-import { checkAndDecayStreak } from '../../utils/streak';
-import { initDatabase } from '../../db/schema';
+import { Tabs } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { COLORS } from '../../constants/theme';
 
-export default function RootLayout() {
-  useEffect(() => {
-    // Step 1: Initialise database (safe to call multiple times — uses IF NOT EXISTS)
-    initDatabase();
-
-    // Step 1b: Decay streak if a day was missed without a rest day
-    checkAndDecayStreak();
-
-    // Step 2: Check onboarding status
-    const hasOnboarded = getAppState('has_completed_onboarding');
-    if (hasOnboarded === '0') {
-      // In Phase 2, redirect to onboarding screen
-      // For MVP, skip onboarding and go straight to tabs
-    }
-  }, []);
-
+export default function TabLayout() {
   return (
-    <Stack>
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="session" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
-      <Stack.Screen name="session-end" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
-      <Stack.Screen name="add-subject" options={{ presentation: 'modal', title: 'Add Subject' }} />
-      <Stack.Screen name="subject/[id]" options={{ title: 'Subject Detail' }} />
-    </Stack>
+    <Tabs screenOptions={{ tabBarActiveTintColor: COLORS.primary, tabBarShowLabel: true }}>
+      <Tabs.Screen
+        name="index"
+        options={{
+          title: 'Today',
+          tabBarIcon: ({ color }) => <Ionicons name="home-outline" size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="exams"
+        options={{
+          title: 'Exams',
+          tabBarIcon: ({ color }) => <Ionicons name="calendar-outline" size={22} color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="stats"
+        options={{
+          title: 'Stats',
+          tabBarIcon: ({ color }) => <Ionicons name="bar-chart-outline" size={22} color={color} />,
+        }}
+      />
+    </Tabs>
   );
 }
+
