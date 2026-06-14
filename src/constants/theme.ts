@@ -29,6 +29,23 @@ export const COLORS = {
   textPrimary: '#1A1A18',
   textSecondary: '#6B6B67',
   textHint:    '#A0A09C',
+
+  // Phase 2 additions
+  pomodoroStudy:      '#FFFFFF',
+  pomodoroBreak:      '#E6F1FB',
+  pomodoroLongBreak:  '#EEEDFE',
+  onboardingBackground: '#FAFAF8',
+
+  restDayBg:   '#EEF6FF',
+  restDayBorder: '#85B7EB',
+  restDayText: '#185FA5',
+};
+
+export const ANIMATION = {
+  fast:   150,
+  normal: 300,
+  slow:   500,
+  xslow: 1000,
 };
 
 export const SPACING = {
