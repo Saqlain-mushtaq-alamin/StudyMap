@@ -7,11 +7,13 @@ import {
   getActiveSubjects,
   getTodaysTotalStudySeconds,
   getStreak,
+  hasStudiedToday,
 } from '../../db/queries';
 import { buildDailyPlan, getNearestExam, hasHitDailyLimit } from '../../utils/planner';
 import { ExamCountdown } from '../../components/ExamCountdown';
 import { SubjectCard } from '../../components/SubjectCard';
 import { StreakBadge } from '../../components/StreakBadge';
+import { RestDayButton } from '../../components/RestDayButton';
 import type { PlannedSubject, Subject } from '../../types';
 
 function getGreeting(): string {
@@ -37,6 +39,12 @@ export default function TodayScreen() {
   const [todaySeconds, setTodaySeconds] = useState(0);
   const [streak, setStreak] = useState(0);
   const [hasSubjects, setHasSubjects] = useState(true);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const refreshStreak = useCallback(() => {
+    setStreak(getStreak().current_streak);
+    setRefreshKey((k) => k + 1);
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
@@ -123,9 +131,14 @@ export default function TodayScreen() {
         </View>
       )}
       ListFooterComponent={
-        <Pressable style={styles.addSubjectButton} onPress={() => router.push('/add-subject')}>
-          <Text style={styles.addSubjectText}>+ Add subject</Text>
-        </Pressable>
+        <View>
+          {streak > 0 && !dailyLimitHit && (
+            <RestDayButton key={refreshKey} onUsed={refreshStreak} />
+          )}
+          <Pressable style={styles.addSubjectButton} onPress={() => router.push('/add-subject')}>
+            <Text style={styles.addSubjectText}>+ Add subject</Text>
+          </Pressable>
+        </View>
       }
     />
   );
