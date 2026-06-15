@@ -1,175 +1,202 @@
-import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
-import { ReadinessBar } from '../components/ReadinessBar';
-import { SessionNoteInput } from '../components/SessionNoteInput';
-import { BORDER_RADIUS, COLORS, FONT_SIZE, SPACING } from '../constants/theme';
-import { addSession, getStreak, getSubjectById, updateSessionNote } from '../db/queries';
-import type { StreakMilestone } from '../types';
-import { calcReadiness } from '../utils/readiness';
-import { checkForMilestone, updateStreakAfterSession } from '../utils/streak';
+import { useState, useEffect, useRef } from 'react';
+import { View, Text, StyleSheet, Pressable, Alert, Animated } from 'react-native';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import { SCIENCE } from '../constants/science';
+import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../constants/theme';
+import { TimerDisplay } from '../components/TimerDisplay';
+import { PomodoroTimer } from '../components/PomodoroTimer';
+import { getPomodoroEnabled } from '../db/queries';
+import type { PomodoroState } from '../types';
 
-function formatDuration(seconds: number): string {
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.floor((seconds % 3600) / 60);
-  const secs = seconds % 60;
+const MIN_SESSION_SECONDS = 60;
 
-  if (hours > 0) return `${hours}h ${minutes}m`;
-  if (minutes > 0) return `${minutes} min ${secs > 0 ? secs + 's' : ''}`.trim();
-  return `${secs} seconds`;
-}
+const PHASE_BACKGROUNDS: Record<PomodoroState['phase'], string> = {
+  study: COLORS.pomodoroStudy,
+  short_break: COLORS.pomodoroBreak,
+  long_break: COLORS.pomodoroLongBreak,
+};
 
-function getMotivationalMessage(seconds: number, readinessPercent: number): string {
-  const minutes = Math.floor(seconds / 60);
-
-  if (readinessPercent >= 100) return "You're fully prepared. Confidence well earned.";
-  if (readinessPercent >= 80) return "Excellent preparation. Keep this up.";
-  if (minutes >= 45) return "Deep work session. This is how exams are won.";
-  if (minutes >= 25) return "Great work. Consistency beats cramming every time.";
-  if (minutes >= 10) return "Every session counts. Good job showing up.";
-  return "A short session is better than no session. Well done.";
-}
-
-export default function SessionEndScreen() {
+export default function SessionScreen() {
   const router = useRouter();
-  const { subjectId, subjectName, subjectColor, durationSeconds } = useLocalSearchParams<{
+  const { subjectId, subjectName, subjectColor, recommendedMinutes } = useLocalSearchParams<{
     subjectId: string;
     subjectName: string;
     subjectColor: string;
-    durationSeconds: string;
+    recommendedMinutes: string;
   }>();
 
-  const [note, setNote] = useState('');
-  const [readinessPercent, setReadinessPercent] = useState(0);
-  const [prevReadinessPercent, setPrevReadinessPercent] = useState(0);
-  const [milestone, setMilestone] = useState<StreakMilestone | null>(null);
-  const [reduceMotion, setReduceMotion] = useState(false);
-  const sessionIdRef = useRef<number | null>(null);
-  const hasRunRef = useRef(false);
-  const emojiScale = useRef(new Animated.Value(1)).current;
+  const [seconds, setSeconds] = useState(0);
+  const [showPomodoroCue, setShowPomodoroCue] = useState(false);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const startTimeRef = useRef(Date.now());
+  const cueAnim = useRef(new Animated.Value(0)).current;
 
-  const subjectIdNum = parseInt(subjectId, 10);
-  const seconds = parseInt(durationSeconds, 10) || 0;
+  const pomodoroEnabled = useRef(getPomodoroEnabled()).current;
+  const [pomodoroTotalSeconds, setPomodoroTotalSeconds] = useState(0);
+  const [pomodoroPhase, setPomodoroPhase] = useState<PomodoroState['phase']>('study');
 
   useEffect(() => {
-    if (hasRunRef.current) return;
-    hasRunRef.current = true;
+    activateKeepAwakeAsync();
 
-    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => { });
-
-    if (isNaN(subjectIdNum)) {
-      console.error('[StudyMap] Invalid subjectId param:', subjectId);
-      router.back();
-      return;
+    if (pomodoroEnabled) {
+      return () => {
+        deactivateKeepAwake();
+      };
     }
 
-    const subject = getSubjectById(subjectIdNum);
-    if (!subject) {
-      router.back();
-      return;
-    }
+    intervalRef.current = setInterval(() => {
+      const elapsed = Math.floor((Date.now() - startTimeRef.current) / 1000);
+      setSeconds(elapsed);
 
-    // Calculate readiness BEFORE saving the new session
-    const before = calcReadiness(subject);
-    setPrevReadinessPercent(before);
-
-    try {
-      if (seconds <= 0) {
-        console.warn(
-          '[StudyMap] Session duration must be greater than zero:',
-          seconds
-        );
-        return;
+      if (elapsed >= SCIENCE.POMODORO_PULSE_AT_SECONDS) {
+        setShowPomodoroCue((prev) => {
+          if (!prev) {
+            Animated.timing(cueAnim, {
+              toValue: 1,
+              duration: 300,
+              useNativeDriver: true,
+            }).start();
+          }
+          return true;
+        });
       }
+    }, 1000);
 
-      sessionIdRef.current = addSession(subjectIdNum, seconds, null);
-
-      updateStreakAfterSession();
-
-      const after = calcReadiness(subject);
-      setReadinessPercent(after);
-
-      const updatedStreak = getStreak();
-      const hitMilestone = checkForMilestone(updatedStreak.current_streak);
-
-      if (hitMilestone) {
-        setMilestone(hitMilestone);
-      }
-    } catch (error) {
-      console.error('[StudyMap] Failed to save session:', error);
-    }
+    return () => {
+      if (intervalRef.current) clearInterval(intervalRef.current);
+      deactivateKeepAwake();
+    };
   }, []);
 
-  useEffect(() => {
-    if (!milestone || reduceMotion) return;
-    Animated.sequence([
-      Animated.timing(emojiScale, { toValue: 1.3, duration: 200, useNativeDriver: true }),
-      Animated.timing(emojiScale, { toValue: 1.0, duration: 200, useNativeDriver: true }),
-    ]).start();
-  }, [milestone]);
+  function dismissPomodoroCue() {
+    Animated.timing(cueAnim, {
+      toValue: 0,
+      duration: 200,
+      useNativeDriver: true,
+    }).start(() => setShowPomodoroCue(false));
+  }
 
-  function handleDone() {
-    if (sessionIdRef.current !== null) {
-      try {
-        const trimmed = note.trim();
-        updateSessionNote(sessionIdRef.current, trimmed.length > 0 ? trimmed : null);
-      } catch (error) {
-        console.error('[StudyMap] Failed to save note:', error);
-      }
+  function handleStop() {
+    if (intervalRef.current) clearInterval(intervalRef.current);
+    deactivateKeepAwake();
+
+    const finalSeconds = pomodoroEnabled ? pomodoroTotalSeconds : seconds;
+
+    if (finalSeconds < MIN_SESSION_SECONDS) {
+      Alert.alert(
+        'Session too short',
+        "Study sessions under 1 minute aren't saved.",
+        [{ text: 'OK', onPress: () => router.back() }]
+      );
+      return;
     }
-    router.replace('/');
+
+    router.replace({
+      pathname: '/session-end',
+      params: {
+        subjectId,
+        subjectName,
+        subjectColor,
+        durationSeconds: String(finalSeconds),
+        recommendedMinutes,
+      },
+    });
+  }
+
+  function handleCancel() {
+    const elapsedSeconds = pomodoroEnabled ? pomodoroTotalSeconds : seconds;
+
+    if (elapsedSeconds > MIN_SESSION_SECONDS) {
+      const minutes = Math.floor(elapsedSeconds / 60);
+      const secs = elapsedSeconds % 60;
+      const display = `${String(minutes).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+
+      Alert.alert(
+        'Abandon session?',
+        `Your ${display} of study will not be saved.`,
+        [
+          { text: 'Keep studying', style: 'default' },
+          {
+            text: 'Yes, cancel',
+            style: 'destructive',
+            onPress: () => {
+              if (intervalRef.current) clearInterval(intervalRef.current);
+              deactivateKeepAwake();
+              router.back();
+            },
+          },
+        ]
+      );
+      return;
+    }
+
+    if (intervalRef.current) clearInterval(intervalRef.current);
+    deactivateKeepAwake();
+    router.back();
   }
 
   return (
-    <View style={styles.container}>
-      <View style={styles.center}>
-        <View style={styles.successIcon}>
-          <Ionicons name="checkmark-circle" size={48} color={COLORS.success} />
-        </View>
-        <Text style={styles.title}>Session complete</Text>
+    <View
+      style={[
+        styles.container,
+        pomodoroEnabled && { backgroundColor: PHASE_BACKGROUNDS[pomodoroPhase] },
+      ]}
+    >
+      <View style={styles.header}>
+        <Pressable onPress={handleCancel} style={styles.cancelButton}>
+          <Text style={styles.cancelText}>← Cancel</Text>
+        </Pressable>
+      </View>
 
+      <View style={styles.center}>
         <View style={styles.subjectRow}>
           <View style={[styles.dot, { backgroundColor: subjectColor || COLORS.primary }]} />
-          <Text style={styles.subjectName}>{subjectName}</Text>
+          <Text style={styles.subjectName}>{(subjectName || '').toUpperCase()}</Text>
         </View>
 
-        <Text style={styles.duration}>{formatDuration(seconds)} studied</Text>
-        <Text style={styles.motivation}>{getMotivationalMessage(seconds, readinessPercent)}</Text>
+        {pomodoroEnabled ? (
+          <PomodoroTimer
+            onStudyPhaseEnd={(secs) => setPomodoroTotalSeconds((t) => t + secs)}
+            onPhaseChange={(phase) => setPomodoroPhase(phase)}
+          />
+        ) : (
+          <TimerDisplay seconds={seconds} pulse={showPomodoroCue} />
+        )}
+
+        {recommendedMinutes && (
+          <Text style={styles.goal}>Goal: {recommendedMinutes} min</Text>
+        )}
       </View>
 
-      <View style={styles.readinessSection}>
-        <ReadinessBar percent={readinessPercent} prevPercent={prevReadinessPercent} animated />
-      </View>
-
-      <View style={styles.noteSection}>
-        <SessionNoteInput
-          subjectName={(subjectName as string) || 'this subject'}
-          onNoteChange={(text) => setNote(text)}
-          onSkip={() => setNote('')}
-        />
-      </View>
-
-      <Pressable style={styles.doneButton} onPress={handleDone}>
-        <Text style={styles.doneButtonText}>Done</Text>
-      </Pressable>
-
-      {milestone && (
-        <Modal visible transparent animationType="fade">
-          <View style={[styles.modalBackdrop, { backgroundColor: (subjectColor || COLORS.primary) + '1A' }]}>
-            <View style={styles.modalCard}>
-              <Animated.Text style={[styles.modalEmoji, { transform: [{ scale: emojiScale }] }]}>
-                {milestone.emoji}
-              </Animated.Text>
-              <Text style={styles.modalTitle}>{milestone.title}</Text>
-              <Text style={styles.modalMessage}>{milestone.message}</Text>
-              <Pressable style={styles.modalButton} onPress={() => setMilestone(null)}>
-                <Text style={styles.modalButtonText}>Keep it going →</Text>
-              </Pressable>
-            </View>
-          </View>
-        </Modal>
+      {!pomodoroEnabled && showPomodoroCue && (
+        <Animated.View
+          style={[
+            styles.cueCard,
+            {
+              opacity: cueAnim,
+              transform: [
+                {
+                  translateY: cueAnim.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [40, 0],
+                  }),
+                },
+              ],
+            },
+          ]}
+        >
+          <Text style={styles.cueTitle}>🧠 25 minutes reached</Text>
+          <Text style={styles.cueBody}>Consider a 5-minute break.{'\n'}Your brain will thank you.</Text>
+          <Pressable onPress={dismissPomodoroCue}>
+            <Text style={styles.cueDismiss}>Dismiss</Text>
+          </Pressable>
+        </Animated.View>
       )}
+
+      <Pressable style={styles.stopButton} onPress={handleStop}>
+        <Text style={styles.stopButtonText}>■ Stop &amp; Save</Text>
+      </Pressable>
     </View>
   );
 }
@@ -180,112 +207,85 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.background,
     padding: SPACING.lg,
   },
-  center: {
+  header: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginTop: SPACING.xl,
-    marginBottom: SPACING.lg,
   },
-  successIcon: {
-    marginBottom: SPACING.sm,
+  cancelButton: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingRight: SPACING.md,
   },
-  title: {
-    fontSize: FONT_SIZE.xl,
-    fontWeight: '700',
-    color: COLORS.textPrimary,
-    marginBottom: SPACING.md,
+  cancelText: {
+    fontSize: FONT_SIZE.base,
+    color: COLORS.textSecondary,
+  },
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   subjectRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACING.sm,
-    marginBottom: SPACING.xs,
+    marginBottom: SPACING.lg,
   },
   dot: {
-    width: 10,
-    height: 10,
+    width: 12,
+    height: 12,
     borderRadius: BORDER_RADIUS.full,
   },
   subjectName: {
     fontSize: FONT_SIZE.lg,
     fontWeight: '700',
     color: COLORS.textPrimary,
+    letterSpacing: 1,
   },
-  duration: {
+  goal: {
+    marginTop: SPACING.lg,
     fontSize: FONT_SIZE.base,
     color: COLORS.textSecondary,
-    marginBottom: SPACING.sm,
   },
-  motivation: {
+  cueCard: {
+    position: 'absolute',
+    left: SPACING.lg,
+    right: SPACING.lg,
+    bottom: 110,
+    backgroundColor: COLORS.surface,
+    borderRadius: BORDER_RADIUS.lg,
+    padding: SPACING.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  cueTitle: {
+    fontSize: FONT_SIZE.base,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    marginBottom: SPACING.xs,
+  },
+  cueBody: {
     fontSize: FONT_SIZE.sm,
     color: COLORS.textSecondary,
-    textAlign: 'center',
-    paddingHorizontal: SPACING.lg,
+    marginBottom: SPACING.sm,
   },
-  readinessSection: {
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: COLORS.border,
-    paddingVertical: SPACING.lg,
-    marginBottom: SPACING.lg,
+  cueDismiss: {
+    fontSize: FONT_SIZE.sm,
+    fontWeight: '700',
+    color: COLORS.primary,
+    textAlign: 'right',
   },
-  noteSection: {
-    marginBottom: SPACING.lg,
-  },
-  doneButton: {
+  stopButton: {
     minHeight: 56,
     borderRadius: BORDER_RADIUS.lg,
-    backgroundColor: COLORS.primary,
+    backgroundColor: COLORS.danger,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  doneButtonText: {
-    color: '#FFFFFF',
-    fontSize: FONT_SIZE.lg,
-    fontWeight: '700',
-  },
-  modalBackdrop: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: SPACING.lg,
-  },
-  modalCard: {
-    backgroundColor: COLORS.background,
-    borderRadius: BORDER_RADIUS.lg,
-    padding: SPACING.xl,
-    alignItems: 'center',
-    width: '100%',
-    maxWidth: 360,
-  },
-  modalEmoji: {
-    fontSize: 72,
     marginBottom: SPACING.md,
   },
-  modalTitle: {
-    fontSize: FONT_SIZE.xl,
-    fontWeight: '800',
-    color: COLORS.textPrimary,
-    marginBottom: SPACING.sm,
-    textAlign: 'center',
-  },
-  modalMessage: {
-    fontSize: FONT_SIZE.base,
-    color: COLORS.textSecondary,
-    textAlign: 'center',
-    lineHeight: 22,
-    marginBottom: SPACING.lg,
-  },
-  modalButton: {
-    minHeight: 48,
-    borderRadius: BORDER_RADIUS.md,
-    backgroundColor: COLORS.primary,
-    paddingHorizontal: SPACING.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalButtonText: {
+  stopButtonText: {
     color: '#FFFFFF',
-    fontSize: FONT_SIZE.base,
+    fontSize: FONT_SIZE.lg,
     fontWeight: '700',
   },
 });
