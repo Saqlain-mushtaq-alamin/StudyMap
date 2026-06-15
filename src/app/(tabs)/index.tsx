@@ -96,7 +96,12 @@ export default function TodayScreen() {
         <View>
           <View style={styles.headerRow}>
             <Text style={styles.greeting}>{getGreeting()}</Text>
-            <StreakBadge streak={streak} />
+            <View style={styles.headerRight}>
+              <StreakBadge streak={streak} />
+              <Pressable onPress={() => router.push('/settings')} accessibilityLabel="Open settings" style={styles.settingsButton}>
+                <Ionicons name="settings-outline" size={22} color={COLORS.textSecondary} />
+              </Pressable>
+            </View>
           </View>
 
           {nearestExam && (
@@ -190,6 +195,17 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: COLORS.textPrimary,
     flexShrink: 1,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+  },
+  settingsButton: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   sectionTitle: {
     fontSize: FONT_SIZE.lg,
