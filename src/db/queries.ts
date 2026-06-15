@@ -42,6 +42,18 @@ export function deleteSubject(id: number): void {
   // Sessions are deleted automatically via ON DELETE CASCADE
 }
 
+export function updateSubjectName(id: number, name: string): void {
+  db.runSync(`UPDATE subjects SET name = ? WHERE id = ?`, [name.trim(), id]);
+}
+
+export function updateSubjectExamDate(id: number, examDate: string): void {
+  db.runSync(`UPDATE subjects SET exam_date = ? WHERE id = ?`, [examDate, id]);
+}
+
+export function updateSubjectDifficulty(id: number, difficulty: Difficulty): void {
+  db.runSync(`UPDATE subjects SET difficulty = ? WHERE id = ?`, [difficulty, id]);
+}
+
 export function getActiveSubjects(): Subject[] {
   const today = new Date().toISOString().split('T')[0];
   return db.getAllSync<Subject>(
@@ -64,7 +76,7 @@ export function addSession(
   return result.lastInsertRowId;
 }
 
-export function updateSessionNote(sessionId: number, note: string): void {
+export function updateSessionNote(sessionId: number, note: string | null): void {
   db.runSync(`UPDATE sessions SET note = ? WHERE id = ?`, [note, sessionId]);
 }
 
