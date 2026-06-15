@@ -40,7 +40,7 @@ export default function RootLayout() {
       <Stack.Screen name="session-end" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
       <Stack.Screen name="add-subject" options={{ presentation: 'modal', title: 'Add Subject' }} />
       <Stack.Screen name="subject/[id]" options={{ title: 'Subject Detail' }} />
-      <Stack.Screen name="settings" options={{ title: 'Settings' }} />
+      <Stack.Screen name="settings" options={{ title: 'Settings', headerBackTitle: 'Back' }} />
     </Stack>
   );
 }
