@@ -42,4 +42,12 @@ export const SCIENCE = {
 
   // Late night threshold — warn if study session after this hour
   LATE_NIGHT_HOUR: 22, // 10 PM
+
+  // Pomodoro mode — phase durations
+  POMODORO: {
+    STUDY_SECONDS: 25 * 60,       // 25 minutes
+    SHORT_BREAK_SECONDS: 5 * 60,  // 5 minutes
+    LONG_BREAK_SECONDS: 20 * 60,  // 20 minutes after 4 Pomodoros
+    LONG_BREAK_AFTER: 4,          // number of Pomodoros before long break
+  },
 };
