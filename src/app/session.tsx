@@ -1,22 +1,22 @@
-import { useState, useRef, useEffect } from 'react';
-import { View, Text, StyleSheet, Pressable, Modal, Animated, AccessibilityInfo } from 'react-native';
-import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS, ANIMATION } from '../constants/theme';
-import { addSession, updateSessionNote, getSubjectById, getStreak } from '../db/queries';
-import { calcReadiness } from '../utils/readiness';
-import { updateStreakAfterSession, checkForMilestone } from '../utils/streak';
+import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { AccessibilityInfo, Animated, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ReadinessBar } from '../components/ReadinessBar';
 import { SessionNoteInput } from '../components/SessionNoteInput';
+import { BORDER_RADIUS, COLORS, FONT_SIZE, SPACING } from '../constants/theme';
+import { addSession, getStreak, getSubjectById, updateSessionNote } from '../db/queries';
 import type { StreakMilestone } from '../types';
+import { calcReadiness } from '../utils/readiness';
+import { checkForMilestone, updateStreakAfterSession } from '../utils/streak';
 
 function formatDuration(seconds: number): string {
-  const hours   = Math.floor(seconds / 3600);
+  const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
-  const secs    = seconds % 60;
+  const secs = seconds % 60;
 
-  if (hours > 0)    return `${hours}h ${minutes}m`;
-  if (minutes > 0)  return `${minutes} min ${secs > 0 ? secs + 's' : ''}`.trim();
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  if (minutes > 0) return `${minutes} min ${secs > 0 ? secs + 's' : ''}`.trim();
   return `${secs} seconds`;
 }
 
@@ -24,11 +24,11 @@ function getMotivationalMessage(seconds: number, readinessPercent: number): stri
   const minutes = Math.floor(seconds / 60);
 
   if (readinessPercent >= 100) return "You're fully prepared. Confidence well earned.";
-  if (readinessPercent >= 80)  return "Excellent preparation. Keep this up.";
-  if (minutes >= 45)           return "Deep work session. This is how exams are won.";
-  if (minutes >= 25)           return "Great work. Consistency beats cramming every time.";
-  if (minutes >= 10)           return "Every session counts. Good job showing up.";
-  return                              "A short session is better than no session. Well done.";
+  if (readinessPercent >= 80) return "Excellent preparation. Keep this up.";
+  if (minutes >= 45) return "Deep work session. This is how exams are won.";
+  if (minutes >= 25) return "Great work. Consistency beats cramming every time.";
+  if (minutes >= 10) return "Every session counts. Good job showing up.";
+  return "A short session is better than no session. Well done.";
 }
 
 export default function SessionEndScreen() {
@@ -56,7 +56,7 @@ export default function SessionEndScreen() {
     if (hasRunRef.current) return;
     hasRunRef.current = true;
 
-    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => {});
+    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => { });
 
     if (isNaN(subjectIdNum)) {
       console.error('[StudyMap] Invalid subjectId param:', subjectId);
@@ -75,19 +75,24 @@ export default function SessionEndScreen() {
     setPrevReadinessPercent(before);
 
     try {
-      // 1. Save session
+      if (seconds <= 0) {
+        console.warn(
+          '[StudyMap] Session duration must be greater than zero:',
+          seconds
+        );
+        return;
+      }
+
       sessionIdRef.current = addSession(subjectIdNum, seconds, null);
 
-      // 2. Update streak
       updateStreakAfterSession();
 
-      // 3. Calculate new readiness
       const after = calcReadiness(subject);
       setReadinessPercent(after);
 
-      // 4. Check for streak milestone (marks as shown immediately to prevent double-show)
       const updatedStreak = getStreak();
       const hitMilestone = checkForMilestone(updatedStreak.current_streak);
+
       if (hitMilestone) {
         setMilestone(hitMilestone);
       }
@@ -113,7 +118,7 @@ export default function SessionEndScreen() {
         console.error('[StudyMap] Failed to save note:', error);
       }
     }
-    router.replace('/(tabs)/');
+    router.replace('/');
   }
 
   return (

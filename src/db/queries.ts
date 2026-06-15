@@ -69,13 +69,21 @@ export function addSession(
   durationSeconds: number,
   note: string | null = null
 ): number {
+
+  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
+    console.warn(
+      `[StudyMap] Invalid session duration: ${durationSeconds}`
+    );
+    return -1;
+  }
+
   const result = db.runSync(
     `INSERT INTO sessions (subject_id, duration_seconds, note) VALUES (?, ?, ?)`,
     [subjectId, durationSeconds, note]
   );
+
   return result.lastInsertRowId;
 }
-
 export function updateSessionNote(sessionId: number, note: string | null): void {
   db.runSync(`UPDATE sessions SET note = ? WHERE id = ?`, [note, sessionId]);
 }

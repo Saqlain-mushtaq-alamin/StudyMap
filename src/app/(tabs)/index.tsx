@@ -98,7 +98,7 @@ export default function TodayScreen() {
             <Text style={styles.greeting}>{getGreeting()}</Text>
             <View style={styles.headerRight}>
               <StreakBadge streak={streak} />
-              <Pressable onPress={() => router.push('/settings')} accessibilityLabel="Open settings" style={styles.settingsButton}>
+              <Pressable onPress={() => router.push('../settings')} accessibilityLabel="Open settings" style={styles.settingsButton}>
                 <Ionicons name="settings-outline" size={22} color={COLORS.textSecondary} />
               </Pressable>
             </View>
