@@ -1,6 +1,7 @@
 // utils/planner.ts
 import { SCIENCE } from '../constants/science';
 import { calcReadiness } from './readiness';
+import { getDailyStudyGoalMinutes } from '../db/queries';
 import type { Subject, PlannedSubject } from '../types';
 
 /**
@@ -52,7 +53,10 @@ export function buildDailyPlan(subjects: Subject[]): PlannedSubject[] {
 
   // Step 3: Calculate proportional allocation
   const totalUrgency = scored.reduce((sum, s) => sum + s.urgencyScore, 0);
-  const totalMinutes = SCIENCE.MAX_DAILY_STUDY_MINUTES;
+  const totalMinutes = Math.min(
+    getDailyStudyGoalMinutes(),
+    SCIENCE.MAX_DAILY_STUDY_MINUTES // hard cap never exceeded regardless of setting
+  );
 
   const allocated = scored.map(({ subject, daysUntilExam, urgencyScore }) => {
     let minutes = Math.round((urgencyScore / totalUrgency) * totalMinutes);
