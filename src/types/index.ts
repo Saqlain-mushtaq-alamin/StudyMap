@@ -92,3 +92,70 @@ export interface OnboardingAnswers {
   reminderMinute: number;
   dailyGoalMinutes: number;
 }
+
+// ─── Phase 3 additions ──────────────────────────────────────────────────────────
+
+export interface PremiumEntitlement {
+  isActive: boolean;
+  willRenew: boolean;           // always false for one-time purchases
+  expirationDate: string | null;
+  productIdentifier: string;
+}
+
+export interface PurchaseOffering {
+  identifier: string;
+  serverDescription: string;
+  availablePackages: PurchasePackage[];
+}
+
+export interface PurchasePackage {
+  identifier: string;           // '$rc_lifetime'
+  packageType: string;
+  product: {
+    identifier: string;         // 'com.yourname.studymap.premium'
+    title: string;
+    description: string;
+    price: number;              // 2.99
+    priceString: string;        // '$2.99' — localised by the store
+    currencyCode: string;
+  };
+}
+
+export interface PremiumState {
+  isPremium: boolean;
+  isLoading: boolean;           // true while RevenueCat is being queried
+  offering: PurchaseOffering | null;
+}
+
+export interface ExamCycle {
+  id: number;
+  name: string;
+  archived_at: string;
+  subject_count: number;
+  total_hours: number;
+}
+
+export interface ArchiveSubjectSnapshot {
+  id: number;
+  cycle_id: number;
+  original_id: number | null;
+  name: string;
+  exam_date: string;
+  difficulty: string;
+  color: string;
+  total_seconds: number;
+}
+
+export interface InsightData {
+  bestHour: number | null;
+  bestDayOfWeek: number | null;
+  bestHourLabel: string;
+  bestDayLabel: string;
+  longestStreak: number;
+  currentStreakVsBest: 'equal' | 'below' | 'above';
+  hourlyData: HourlyStudyTotal[];
+  dayOfWeekData: DayOfWeekTotal[];
+}
+
+// Re-export from db/queries for use in components
+export type { HourlyStudyTotal, DayOfWeekTotal, DailyStudyEntry } from '../db/queries';
