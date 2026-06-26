@@ -1,10 +1,20 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { View, Text, TextInput, StyleSheet, Pressable, Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../constants/theme';
-import { addSubject } from '../db/queries';
+import { addSubject, getActiveSubjectCount } from '../db/queries';
+import { usePremium } from '../hooks/usePremium';
+import { FREE_SUBJECT_LIMIT } from '../constants/offerings';
 import type { Difficulty } from '../types';
+
+function checkSubjectLimit(isPremium: boolean): 'allowed' | 'at_limit' | 'over_limit' {
+  if (isPremium) return 'allowed';
+  const count = getActiveSubjectCount();
+  if (count < FREE_SUBJECT_LIMIT)   return 'allowed';
+  if (count === FREE_SUBJECT_LIMIT) return 'at_limit';
+  return 'over_limit';
+}
 
 function validateSubject(name: string, examDate: Date | null): string | null {
   if (!name.trim()) return 'Subject name is required';
@@ -28,11 +38,24 @@ const DIFFICULTIES: { key: Difficulty; label: string; color: string }[] = [
 
 export default function AddSubjectScreen() {
   const router = useRouter();
+  const { isPremium } = usePremium();
   const [name, setName] = useState('');
   const [examDate, setExamDate] = useState<Date | null>(null);
   const [showPicker, setShowPicker] = useState(false);
   const [difficulty, setDifficulty] = useState<Difficulty>('medium');
   const [error, setError] = useState<string | null>(null);
+
+  // Gate check — redirect to paywall if free user is at their subject limit.
+  // Uses router.replace (not push) to prevent Back → infinite redirect loop.
+  useEffect(() => {
+    const status = checkSubjectLimit(isPremium);
+    if (status !== 'allowed') {
+      router.replace({
+        pathname: '/paywall',
+        params: { trigger: 'subject_limit' },
+      });
+    }
+  }, [isPremium]);
 
   const canSave = name.trim().length >= 2 && examDate !== null;
 

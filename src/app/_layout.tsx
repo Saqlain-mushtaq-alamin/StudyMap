@@ -4,12 +4,17 @@ import { initDatabase } from '../db/schema';
 import { getAppState } from '../db/queries';
 import { checkAndDecayStreak } from '../utils/streak';
 import { configureNotificationHandler, refreshNotificationContent } from '../utils/notifications';
+import { initialisePurchases, refreshPremiumStatus } from '../utils/premium';
 
 export default function RootLayout() {
   const router = useRouter();
 
   useEffect(() => {
-    // Step 0: Configure how notifications behave when app is foregrounded
+    // Step 0a: Initialise RevenueCat FIRST — starts background network calls early
+    // This maximises the chance offerings are loaded by the time the user hits paywall
+    initialisePurchases();
+
+    // Step 0b: Configure how notifications behave when app is foregrounded
     configureNotificationHandler();
 
     // Step 1: Initialise database (safe to call multiple times — uses IF NOT EXISTS)
@@ -21,11 +26,12 @@ export default function RootLayout() {
     // Step 2: Check onboarding status
     const hasOnboarded = getAppState('has_completed_onboarding');
     if (hasOnboarded === '0') {
-      // Use setTimeout to let the layout mount first
       setTimeout(() => router.replace('/onboarding'), 100);
     } else {
       // Existing user — refresh notification with current most-urgent subject
       refreshNotificationContent();
+      // Async — update premium cache in background without blocking UI
+      refreshPremiumStatus();
     }
   }, []);
 
@@ -41,6 +47,8 @@ export default function RootLayout() {
       <Stack.Screen name="add-subject" options={{ presentation: 'modal', title: 'Add Subject' }} />
       <Stack.Screen name="subject/[id]" options={{ title: 'Subject Detail' }} />
       <Stack.Screen name="settings" options={{ title: 'Settings', headerBackTitle: 'Back' }} />
+      <Stack.Screen name="paywall" options={{ headerShown: false, presentation: 'modal' }} />
+      <Stack.Screen name="archive" options={{ title: 'Exam Archive' }} />
     </Stack>
   );
 }
