@@ -3,10 +3,16 @@ import { View, Text, StyleSheet, Pressable, Alert, ScrollView } from 'react-nati
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../../constants/theme';
-import { getStreak, getTotalSessionCount } from '../../db/queries';
+import { getStreak, getTotalSessionCount, getAllDailyTotals } from '../../db/queries';
 import { useRestDay } from '../../utils/streak';
 import { buildWeeklyStats, formatMinutes, weekLabel, getInsight } from '../../utils/weeklyStats';
+import { buildInsightData, getBestHourInsight, getBestDayInsight, getStreakInsight } from '../../utils/insights';
 import { WeeklyChart } from '../../components/WeeklyChart';
+import { HeatmapCalendar } from '../../components/HeatmapCalendar';
+import { InsightCard } from '../../components/InsightCard';
+import { PremiumBadge } from '../../components/PremiumBadge';
+import { UpgradePrompt } from '../../components/UpgradePrompt';
+import { usePremium } from '../../hooks/usePremium';
 
 const MAX_WEEKS_BACK = 4;
 
@@ -29,6 +35,9 @@ export default function StatsScreen() {
   );
 
   const stats = useMemo(() => buildWeeklyStats(weeksBack), [weeksBack, refreshTick]);
+  const { isPremium } = usePremium();
+  const insights     = useMemo(() => buildInsightData(), [refreshTick]);
+  const dailyTotals  = useMemo(() => getAllDailyTotals(), [refreshTick]);
 
   function handleRestDay() {
     const result = useRestDay();
@@ -48,7 +57,7 @@ export default function StatsScreen() {
         <Text style={styles.emptySubtitle}>
           Complete your first session to see your progress here.
         </Text>
-        <Pressable style={styles.startButton} onPress={() => router.push('/')}>
+        <Pressable style={styles.startButton} onPress={() => router.push('/(tabs)/')}>
           <Text style={styles.startButtonText}>Start studying →</Text>
         </Pressable>
       </View>
@@ -136,6 +145,48 @@ export default function StatsScreen() {
       </View>
 
       <Text style={styles.insight}>{getInsight(stats.bars)}</Text>
+
+      {/* Premium: Deep Insights Section */}
+      <View style={styles.premiumSectionHeader}>
+        <Text style={styles.sectionTitle}>Deep insights</Text>
+        {!isPremium && <PremiumBadge />}
+      </View>
+
+      {isPremium ? (
+        <>
+          <Text style={styles.heatmapLabel}>Study history — last 6 months</Text>
+          <View style={styles.card}>
+            <HeatmapCalendar data={dailyTotals} weeksToShow={26} />
+          </View>
+
+          <InsightCard
+            icon="⏰"
+            label="Best study hour"
+            value={insights.bestHourLabel}
+            insight={getBestHourInsight(insights, stats.totalSessionsAllTime)}
+            color="#EEF6FF"
+          />
+          <InsightCard
+            icon="📅"
+            label="Best study day"
+            value={insights.bestDayLabel}
+            insight={getBestDayInsight(insights, stats.totalSessionsAllTime)}
+            color="#F0FDF4"
+          />
+          <InsightCard
+            icon="🔥"
+            label="Longest streak"
+            value={`${insights.longestStreak} day${insights.longestStreak !== 1 ? 's' : ''}`}
+            insight={getStreakInsight(insights)}
+            color="#FFF7ED"
+          />
+        </>
+      ) : (
+        <UpgradePrompt
+          trigger="stats_insights"
+          previewLabel="Heatmap calendar + best hour, best day, streak history"
+        />
+      )}
 
       {weeksBack === 0 && restDaysUsed < 1 && (
         <Pressable style={styles.restButton} onPress={handleRestDay}>
@@ -292,6 +343,18 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: SPACING.lg,
   },
+  premiumSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+    marginBottom: SPACING.sm,
+  },
+  heatmapLabel: {
+    fontSize: FONT_SIZE.sm,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
+    marginBottom: SPACING.sm,
+  },
   restButton: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -308,4 +371,3 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
 });
- 

@@ -1,9 +1,11 @@
-import { View, Text, StyleSheet, FlatList } from 'react-native';
+import { View, Text, StyleSheet, FlatList, Pressable } from 'react-native';
 import { useState, useCallback } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../../constants/theme';
-import { getActiveSubjects } from '../../db/queries';
+import { getActiveSubjects, getActiveSubjectCount } from '../../db/queries';
+import { usePremium } from '../../hooks/usePremium';
+import { FREE_SUBJECT_LIMIT } from '../../constants/offerings';
 import type { Subject } from '../../types';
 
 function daysUntil(examDate: string): number {
@@ -16,11 +18,14 @@ function daysUntil(examDate: string): number {
 
 export default function ExamsScreen() {
   const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [activeCount, setActiveCount] = useState(0);
   const router = useRouter();
+  const { isPremium } = usePremium();
 
   useFocusEffect(
     useCallback(() => {
       setSubjects(getActiveSubjects());
+      setActiveCount(getActiveSubjectCount());
     }, [])
   );
 
@@ -56,6 +61,30 @@ export default function ExamsScreen() {
           </View>
         );
       }}
+      ListFooterComponent={
+        !isPremium && activeCount > 0 ? (
+          <View style={[
+            styles.limitBanner,
+            activeCount >= FREE_SUBJECT_LIMIT && styles.limitBannerFull,
+          ]}>
+            {activeCount < FREE_SUBJECT_LIMIT ? (
+              <Text style={styles.limitText}>
+                {FREE_SUBJECT_LIMIT - activeCount} subject slot{FREE_SUBJECT_LIMIT - activeCount !== 1 ? 's' : ''} remaining on free plan
+              </Text>
+            ) : (
+              <Text style={styles.limitText}>
+                You've reached the free plan limit.{' '}
+                <Text
+                  style={styles.limitLink}
+                  onPress={() => router.push({ pathname: '/paywall', params: { trigger: 'subject_limit' } })}
+                >
+                  Upgrade to add more →
+                </Text>
+              </Text>
+            )}
+          </View>
+        ) : null
+      }
     />
   );
 }
@@ -102,5 +131,24 @@ const styles = StyleSheet.create({
   days: {
     fontSize: FONT_SIZE.sm,
     color: COLORS.textSecondary,
+  },
+  limitBanner: {
+    marginTop: SPACING.sm,
+    marginHorizontal: SPACING.md,
+    marginBottom: SPACING.md,
+    padding: SPACING.md,
+    borderRadius: BORDER_RADIUS.md,
+    backgroundColor: COLORS.surface,
+  },
+  limitBannerFull: {
+    backgroundColor: '#FFF3CD',
+  },
+  limitText: {
+    fontSize: FONT_SIZE.sm,
+    color: COLORS.textSecondary,
+  },
+  limitLink: {
+    color: COLORS.primary,
+    fontWeight: '700',
   },
 });
