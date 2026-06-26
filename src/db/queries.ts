@@ -69,21 +69,13 @@ export function addSession(
   durationSeconds: number,
   note: string | null = null
 ): number {
-
-  if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
-    console.warn(
-      `[StudyMap] Invalid session duration: ${durationSeconds}`
-    );
-    return -1;
-  }
-
   const result = db.runSync(
     `INSERT INTO sessions (subject_id, duration_seconds, note) VALUES (?, ?, ?)`,
     [subjectId, durationSeconds, note]
   );
-
   return result.lastInsertRowId;
 }
+
 export function updateSessionNote(sessionId: number, note: string | null): void {
   db.runSync(`UPDATE sessions SET note = ? WHERE id = ?`, [note, sessionId]);
 }
@@ -283,6 +275,210 @@ export function markMilestoneShown(milestone: number): void {
     `INSERT OR IGNORE INTO streak_milestones_shown (milestone) VALUES (?)`,
     [milestone]
   );
+}
+
+// ─── PURCHASE CACHE (Phase 3) ─────────────────────────────────────────────────
+
+export function getCachedPremiumStatus(): boolean {
+  const result = db.getFirstSync<{ value: string }>(
+    `SELECT value FROM purchase_cache WHERE key = 'is_premium'`
+  );
+  return result?.value === 'true';
+}
+
+export function setCachedPremiumStatus(isPremium: boolean): void {
+  db.runSync(
+    `UPDATE purchase_cache SET value = ? WHERE key = 'is_premium'`,
+    [String(isPremium)]
+  );
+  db.runSync(
+    `UPDATE purchase_cache SET value = ? WHERE key = 'last_verified_at'`,
+    [new Date().toISOString()]
+  );
+}
+
+// ─── SUBJECT LIMIT (Phase 3) ──────────────────────────────────────────────────
+
+export function getActiveSubjectCount(): number {
+  const today = new Date().toISOString().split('T')[0];
+  const result = db.getFirstSync<{ count: number }>(
+    `SELECT COUNT(*) as count FROM subjects WHERE exam_date >= ?`, [today]
+  );
+  return result?.count ?? 0;
+}
+
+// ─── ARCHIVE (Phase 3) ────────────────────────────────────────────────────────
+
+export interface ExamCycle {
+  id: number;
+  name: string;
+  archived_at: string;
+  subject_count?: number;
+  total_hours?: number;
+}
+
+export function getAllCycles(): ExamCycle[] {
+  return db.getAllSync<ExamCycle>(`
+    SELECT
+      c.id,
+      c.name,
+      c.archived_at,
+      COUNT(s.id)                             AS subject_count,
+      ROUND(SUM(s.total_seconds) / 3600.0, 1) AS total_hours
+    FROM exam_cycles c
+    LEFT JOIN archived_subjects s ON s.cycle_id = c.id
+    GROUP BY c.id
+    ORDER BY c.archived_at DESC
+  `);
+}
+
+export function getCycleById(cycleId: number): ExamCycle | null {
+  return db.getFirstSync<ExamCycle>(
+    `SELECT * FROM exam_cycles WHERE id = ?`, [cycleId]
+  ) ?? null;
+}
+
+export function getArchivedSubjectsForCycle(cycleId: number) {
+  return db.getAllSync(
+    `SELECT * FROM archived_subjects WHERE cycle_id = ? ORDER BY exam_date ASC`,
+    [cycleId]
+  );
+}
+
+export function getArchivedSessionsForSubject(archivedSubjectId: number) {
+  return db.getAllSync(
+    `SELECT * FROM archived_sessions
+     WHERE archived_subject_id = ?
+     ORDER BY studied_at DESC`,
+    [archivedSubjectId]
+  );
+}
+
+export function createCycle(name: string): number {
+  const result = db.runSync(
+    `INSERT INTO exam_cycles (name) VALUES (?)`, [name.trim()]
+  );
+  return result.lastInsertRowId;
+}
+
+export function archiveSubjectIntoCycle(
+  cycleId: number,
+  subject: { id: number; name: string; exam_date: string; difficulty: string; color: string }
+): number {
+  const totalResult = db.getFirstSync<{ total: number }>(
+    `SELECT COALESCE(SUM(duration_seconds), 0) as total FROM sessions WHERE subject_id = ?`,
+    [subject.id]
+  );
+  const totalSeconds = totalResult?.total ?? 0;
+
+  const archivedSubjectResult = db.runSync(
+    `INSERT INTO archived_subjects
+       (cycle_id, original_id, name, exam_date, difficulty, color, total_seconds)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [cycleId, subject.id, subject.name, subject.exam_date, subject.difficulty, subject.color, totalSeconds]
+  );
+  const archivedSubjectId = archivedSubjectResult.lastInsertRowId;
+
+  const sessions = db.getAllSync<{ duration_seconds: number; note: string | null; studied_at: string }>(
+    `SELECT duration_seconds, note, studied_at FROM sessions WHERE subject_id = ?`,
+    [subject.id]
+  );
+
+  for (const session of sessions) {
+    db.runSync(
+      `INSERT INTO archived_sessions (archived_subject_id, duration_seconds, note, studied_at)
+       VALUES (?, ?, ?, ?)`,
+      [archivedSubjectId, session.duration_seconds, session.note, session.studied_at]
+    );
+  }
+
+  return archivedSubjectId;
+}
+
+export function deleteCycle(cycleId: number): void {
+  db.runSync(`DELETE FROM exam_cycles WHERE id = ?`, [cycleId]);
+}
+
+// ─── PREMIUM INSIGHTS (Phase 3) ───────────────────────────────────────────────
+
+export interface HourlyStudyTotal {
+  hour: number;
+  total_minutes: number;
+}
+
+export interface DayOfWeekTotal {
+  day_of_week: number;
+  label: string;
+  total_minutes: number;
+}
+
+export interface DailyStudyEntry {
+  date: string;
+  total_minutes: number;
+}
+
+export function getHourlyStudyTotals(): HourlyStudyTotal[] {
+  return db.getAllSync<HourlyStudyTotal>(`
+    SELECT
+      CAST(strftime('%H', studied_at) AS INTEGER) AS hour,
+      ROUND(SUM(duration_seconds) / 60.0)         AS total_minutes
+    FROM sessions
+    GROUP BY hour
+    ORDER BY hour ASC
+  `);
+}
+
+export function getDayOfWeekTotals(): DayOfWeekTotal[] {
+  const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const raw = db.getAllSync<{ day_of_week: number; total_minutes: number }>(`
+    SELECT
+      CAST(strftime('%w', studied_at) AS INTEGER) AS day_of_week,
+      ROUND(SUM(duration_seconds) / 60.0)         AS total_minutes
+    FROM sessions
+    GROUP BY day_of_week
+    ORDER BY day_of_week ASC
+  `);
+  return raw.map(r => ({
+    ...r,
+    label: DAY_LABELS[r.day_of_week] ?? '?',
+  }));
+}
+
+export function getAllDailyTotals(): DailyStudyEntry[] {
+  return db.getAllSync<DailyStudyEntry>(`
+    SELECT
+      date(studied_at)                    AS date,
+      ROUND(SUM(duration_seconds) / 60.0) AS total_minutes
+    FROM sessions
+    GROUP BY date(studied_at)
+    ORDER BY date ASC
+  `);
+}
+
+export function getLongestStreak(): number {
+  const dates = db.getAllSync<{ date: string }>(
+    `SELECT DISTINCT date(studied_at) AS date FROM sessions ORDER BY date ASC`
+  ).map(r => r.date);
+
+  if (dates.length === 0) return 0;
+
+  let longest = 1;
+  let current = 1;
+
+  for (let i = 1; i < dates.length; i++) {
+    const prev = new Date(dates[i - 1]);
+    const curr = new Date(dates[i]);
+    const diff = Math.round((curr.getTime() - prev.getTime()) / (1000 * 60 * 60 * 24));
+
+    if (diff === 1) {
+      current++;
+      longest = Math.max(longest, current);
+    } else {
+      current = 1;
+    }
+  }
+
+  return longest;
 }
 
 // ─── DATE HELPERS (private) ─────────────────────────────────────────────────────
