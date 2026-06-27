@@ -57,7 +57,7 @@ export default function StatsScreen() {
         <Text style={styles.emptySubtitle}>
           Complete your first session to see your progress here.
         </Text>
-        <Pressable style={styles.startButton} onPress={() => router.push('/(tabs)/')}>
+        <Pressable style={styles.startButton} onPress={() => router.push('./.')}>
           <Text style={styles.startButtonText}>Start studying →</Text>
         </Pressable>
       </View>

@@ -14,7 +14,9 @@ import { ExamCountdown } from '../../components/ExamCountdown';
 import { SubjectCard } from '../../components/SubjectCard';
 import { StreakBadge } from '../../components/StreakBadge';
 import { RestDayButton } from '../../components/RestDayButton';
-import type { PlannedSubject, Subject } from '../../types';
+import { PlanOverrideSheet } from '../../components/PlanOverrideSheet';
+import { usePremium } from '../../hooks/usePremium';
+import type { PlannedSubject, Subject, PlanOverride } from '../../types';
 
 function getGreeting(): string {
   const hour = new Date().getHours();
@@ -40,6 +42,9 @@ export default function TodayScreen() {
   const [streak, setStreak] = useState(0);
   const [hasSubjects, setHasSubjects] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [overrides, setOverrides] = useState<PlanOverride[]>([]);
+  const [showOverrideSheet, setShowOverrideSheet] = useState(false);
+  const { isPremium } = usePremium();
 
   const refreshStreak = useCallback(() => {
     setStreak(getStreak().current_streak);
@@ -71,6 +76,15 @@ export default function TodayScreen() {
 
   const dailyLimitHit = hasHitDailyLimit(todaySeconds);
 
+  // Apply user overrides on top of auto-plan (premium feature)
+  const effectivePlan = plan
+    .map(s => {
+      const override = overrides.find(o => o.subjectId === s.id);
+      if (!override) return s;
+      return { ...s, recommended_minutes: override.adjustedMinutes, _isSkipped: override.isSkipped };
+    })
+    .filter(s => !(s as any)._isSkipped);
+
   if (!hasSubjects) {
     return (
       <View style={styles.empty}>
@@ -87,10 +101,11 @@ export default function TodayScreen() {
   }
 
   return (
+    <>
     <FlatList
       style={styles.container}
       contentContainerStyle={{ padding: SPACING.md }}
-      data={dailyLimitHit ? plan : plan}
+      data={effectivePlan}
       keyExtractor={(item) => String(item.id)}
       ListHeaderComponent={
         <View>
@@ -98,7 +113,7 @@ export default function TodayScreen() {
             <Text style={styles.greeting}>{getGreeting()}</Text>
             <View style={styles.headerRight}>
               <StreakBadge streak={streak} />
-              <Pressable onPress={() => router.push('../settings')} accessibilityLabel="Open settings" style={styles.settingsButton}>
+              <Pressable onPress={() => router.push('/settings')} accessibilityLabel="Open settings" style={styles.settingsButton}>
                 <Ionicons name="settings-outline" size={22} color={COLORS.textSecondary} />
               </Pressable>
             </View>
@@ -123,7 +138,18 @@ export default function TodayScreen() {
             </View>
           )}
 
-          <Text style={styles.sectionTitle}>Today's plan</Text>
+          <View style={styles.planHeaderRow}>
+            <Text style={styles.sectionTitle}>Today's plan</Text>
+            {isPremium && plan.length > 0 && !dailyLimitHit && (
+              <Pressable
+                onPress={() => setShowOverrideSheet(true)}
+                style={styles.adjustPlanButton}
+                accessibilityLabel="Adjust today's plan"
+              >
+                <Text style={styles.adjustPlanText}>🎛️  Adjust</Text>
+              </Pressable>
+            )}
+          </View>
 
           {dailyLimitHit && (
             <Text style={styles.moreTomorrow}>More study tomorrow.</Text>
@@ -146,6 +172,17 @@ export default function TodayScreen() {
         </View>
       }
     />
+
+    {isPremium && (
+      <PlanOverrideSheet
+        plan={plan}
+        overrides={overrides}
+        onSave={(saved) => { setOverrides(saved); setShowOverrideSheet(false); }}
+        onDismiss={() => setShowOverrideSheet(false)}
+        visible={showOverrideSheet}
+      />
+    )}
+    </>
   );
 }
 
@@ -212,6 +249,26 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: COLORS.textPrimary,
     marginBottom: SPACING.sm,
+  },
+  planHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: SPACING.sm,
+  },
+  adjustPlanButton: {
+    minHeight: 36,
+    paddingHorizontal: SPACING.md,
+    borderRadius: BORDER_RADIUS.full,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  adjustPlanText: {
+    fontSize: FONT_SIZE.sm,
+    fontWeight: '600',
+    color: COLORS.textPrimary,
   },
   limitCard: {
     backgroundColor: '#E1F5EE',
