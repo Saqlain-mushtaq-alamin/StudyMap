@@ -13,12 +13,15 @@ import {
   getDailyStudyGoalMinutes,
 } from '../db/queries';
 import { scheduleDailyReminder, cancelReminder } from '../utils/notifications';
+import { restorePurchases } from '../utils/premium';
+import { usePremium } from '../hooks/usePremium';
 import { formatMinutes } from '../utils/weeklyStats';
 
 const GOAL_OPTIONS = [60, 90, 120, 150, 180];
 
 export default function SettingsScreen() {
   const router = useRouter();
+  const { isPremium } = usePremium();
 
   const [reminderEnabled, setReminderEnabled] = useState(true);
   const [reminderHour, setReminderHour] = useState(19);
@@ -78,6 +81,19 @@ export default function SettingsScreen() {
     setDailyGoal(minutes);
     setPref('daily_study_goal_minutes', String(minutes));
     setShowGoalPicker(false);
+  }
+
+  async function handleRestore() {
+    const result = await restorePurchases();
+    if (!result.success) {
+      Alert.alert('Restore failed', result.error);
+      return;
+    }
+    if (result.isPremium) {
+      Alert.alert('Purchases restored', 'Your premium access has been restored.');
+    } else {
+      Alert.alert('Nothing to restore', 'No previous purchase found on this account.');
+    }
   }
 
   function handleClearData() {
@@ -189,6 +205,33 @@ export default function SettingsScreen() {
           ))}
         </View>
       )}
+
+      <Text style={styles.sectionHeader}>ACCOUNT</Text>
+      {isPremium ? (
+        <View style={styles.row}>
+          <Text style={styles.rowLabel}>StudyMap Premium</Text>
+          <Text style={[styles.rowValue, { color: COLORS.primary, fontWeight: '700' }]}>Active ✓</Text>
+        </View>
+      ) : (
+        <Pressable
+          style={styles.row}
+          onPress={() => router.push({ pathname: '/paywall', params: { trigger: 'settings' } })}
+        >
+          <Text style={[styles.rowLabel, { color: COLORS.primary }]}>Upgrade to Premium</Text>
+          <Ionicons name="chevron-forward" size={18} color={COLORS.textHint} />
+        </Pressable>
+      )}
+      <Pressable style={styles.row} onPress={() => router.push('/archive')}>
+        <Text style={styles.rowLabel}>Exam Archive</Text>
+        <View style={styles.rowRight}>
+          {!isPremium && <Text style={styles.rowValue}>Premium</Text>}
+          <Ionicons name="chevron-forward" size={18} color={COLORS.textHint} />
+        </View>
+      </Pressable>
+      <Pressable style={styles.row} onPress={handleRestore}>
+        <Text style={styles.rowLabel}>Restore previous purchase</Text>
+        <Ionicons name="chevron-forward" size={18} color={COLORS.textHint} />
+      </Pressable>
 
       <Text style={styles.sectionHeader}>DATA</Text>
       <Pressable style={styles.row} onPress={handleClearData}>
