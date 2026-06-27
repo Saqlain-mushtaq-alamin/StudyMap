@@ -146,6 +146,12 @@ export interface ArchiveSubjectSnapshot {
   total_seconds: number;
 }
 
+export interface PlanOverride {
+  subjectId: number;
+  adjustedMinutes: number;  // 0 = skip
+  isSkipped: boolean;
+}
+
 export interface InsightData {
   bestHour: number | null;
   bestDayOfWeek: number | null;
