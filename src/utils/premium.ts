@@ -15,23 +15,32 @@ import type { PurchasePackage, PurchaseOffering } from '../types';
  * begin as early as possible, maximising the chance a response is ready by
  * the time the user reaches the paywall.
  */
-export function initialisePurchases(): void {
+import Constants from "expo-constants";
+
+export function initialisePurchases() {
+  const isExpoGo =
+    Constants.executionEnvironment === "storeClient";
+
+  if (isExpoGo) {
+    console.log("Skipping RevenueCat in Expo Go");
+    return;
+  }
+
   try {
     if (__DEV__) {
-      Purchases.setLogLevel(LOG_LEVEL.DEBUG); // verbose logging in development only
+      Purchases.setLogLevel(LOG_LEVEL.DEBUG);
     }
 
-    const apiKey = Platform.OS === 'ios'
-      ? RC_CONFIG.IOS_API_KEY
-      : RC_CONFIG.ANDROID_API_KEY;
+    const apiKey =
+      Platform.OS === "ios"
+        ? RC_CONFIG.IOS_API_KEY
+        : RC_CONFIG.ANDROID_API_KEY;
 
     Purchases.configure({ apiKey });
-  } catch (error) {
-    // RevenueCat SDK init failure must never crash the app
-    console.error('[StudyMap] RevenueCat configure failed:', error);
+  } catch (e) {
+    console.error(e);
   }
 }
-
 // ─── ENTITLEMENT CHECK ────────────────────────────────────────────────────────
 
 /**
