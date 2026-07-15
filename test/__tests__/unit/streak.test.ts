@@ -27,6 +27,13 @@ jest.mock('../../constants/streakMilestones', () => ({
 function todayStr()     { return new Date().toISOString().split('T')[0]; }
 function yesterdayStr() { const d = new Date(); d.setDate(d.getDate() - 1); return d.toISOString().split('T')[0]; }
 function twoDaysAgo()   { const d = new Date(); d.setDate(d.getDate() - 2); return d.toISOString().split('T')[0]; }
+function mondayOfWeek() {
+  const d = new Date();
+  const day = d.getDay();
+  const diff = d.getDate() - day + (day === 0 ? -6 : 1);
+  d.setDate(diff);
+  return d.toISOString().split('T')[0];
+}
 
 beforeEach(() => {
   mockGetStreak.mockReset();
@@ -125,7 +132,7 @@ describe('useRestDay', () => {
   it('✓ succeeds and preserves streak when studied yesterday', () => {
     mockGetStreak.mockReturnValue({
       id: 1, current_streak: 5, last_study_date: yesterdayStr(),
-      rest_days_used_this_week: 0, week_start_date: todayStr(),
+      rest_days_used_this_week: 0, week_start_date: mondayOfWeek(),
     });
     const result = useRestDay();
     expect(result.success).toBe(true);
@@ -138,7 +145,7 @@ describe('useRestDay', () => {
   it('✓ blocked when rest day already used this week', () => {
     mockGetStreak.mockReturnValue({
       id: 1, current_streak: 5, last_study_date: yesterdayStr(),
-      rest_days_used_this_week: 1, week_start_date: todayStr(),
+      rest_days_used_this_week: 1, week_start_date: mondayOfWeek(),
     });
     const result = useRestDay();
     expect(result.success).toBe(false);
@@ -148,7 +155,7 @@ describe('useRestDay', () => {
   it('✓ blocked when already studied today (no rest day needed)', () => {
     mockGetStreak.mockReturnValue({
       id: 1, current_streak: 3, last_study_date: todayStr(),
-      rest_days_used_this_week: 0, week_start_date: todayStr(),
+      rest_days_used_this_week: 0, week_start_date: mondayOfWeek(),
     });
     const result = useRestDay();
     expect(result.success).toBe(false);

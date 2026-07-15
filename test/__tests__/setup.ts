@@ -45,6 +45,20 @@ jest.mock('react-native-purchases', () => ({
   LOG_LEVEL: { DEBUG: 'DEBUG' },
 }));
 
+// ─── Mock expo-constants ────────────────────────────────────────────────────
+jest.mock('expo-constants', () => ({
+  __esModule: true,
+  default: {
+    executionEnvironment: 'storeClient',
+  },
+}));
+
+// ─── Mock expo-modules-core Platform ────────────────────────────────────────
+jest.mock('expo-modules-core/src/Platform', () => ({
+  OS: 'ios',
+  select: jest.fn((obj: any) => obj.ios ?? obj.default),
+}));
+
 // ─── Mock react-native AccessibilityInfo ─────────────────────────────────────
 jest.mock('react-native/Libraries/Utilities/Platform', () => ({
   OS: 'ios',
