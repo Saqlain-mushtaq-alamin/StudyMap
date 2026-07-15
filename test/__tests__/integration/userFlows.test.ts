@@ -5,7 +5,7 @@
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
 // In-memory store that simulates the SQLite database for integration tests.
-const store = {
+const mockStore = {
   subjects:  new Map<number, any>(),
   sessions:  new Map<number, any>(),
   streak:    { id: 1, current_streak: 0, last_study_date: null as string | null,
@@ -16,13 +16,13 @@ const store = {
 };
 
 function reset() {
-  store.subjects.clear();
-  store.sessions.clear();
-  store.streak = { id: 1, current_streak: 0, last_study_date: null,
+  mockStore.subjects.clear();
+  mockStore.sessions.clear();
+  mockStore.streak = { id: 1, current_streak: 0, last_study_date: null,
                    rest_days_used_this_week: 0, week_start_date: null };
-  store.milestones.clear();
-  store.nextSubjectId = 1;
-  store.nextSessionId = 1;
+  mockStore.milestones.clear();
+  mockStore.nextSubjectId = 1;
+  mockStore.nextSessionId = 1;
 }
 
 function futureDate(days: number): string {
@@ -37,29 +37,29 @@ function pastDate(days: number): string {
 }
 
 jest.mock('../../db/queries', () => ({
-  getAllSubjects:          () => Array.from(store.subjects.values()),
-  getActiveSubjects:       () => Array.from(store.subjects.values()).filter(s => s.exam_date >= new Date().toISOString().split('T')[0]),
-  getSubjectById:          (id: number) => store.subjects.get(id) ?? null,
-  getActiveSubjectCount:   () => Array.from(store.subjects.values()).filter(s => s.exam_date >= new Date().toISOString().split('T')[0]).length,
+  getAllSubjects:          () => Array.from(mockStore.subjects.values()),
+  getActiveSubjects:       () => Array.from(mockStore.subjects.values()).filter(s => s.exam_date >= new Date().toISOString().split('T')[0]),
+  getSubjectById:          (id: number) => mockStore.subjects.get(id) ?? null,
+  getActiveSubjectCount:   () => Array.from(mockStore.subjects.values()).filter(s => s.exam_date >= new Date().toISOString().split('T')[0]).length,
   addSubject:              (name: string, examDate: string, difficulty: string) => {
-    const id = store.nextSubjectId++;
-    store.subjects.set(id, { id, name, exam_date: examDate, difficulty, color: '#5DCAA5', created_at: new Date().toISOString() });
+    const id = mockStore.nextSubjectId++;
+    mockStore.subjects.set(id, { id, name, exam_date: examDate, difficulty, color: '#5DCAA5', created_at: new Date().toISOString() });
     return id;
   },
-  deleteSubject:           (id: number) => { store.subjects.delete(id); },
+  deleteSubject:           (id: number) => { mockStore.subjects.delete(id); },
   addSession:              (subjectId: number, durationSeconds: number, note: string | null) => {
-    const id = store.nextSessionId++;
-    store.sessions.set(id, { id, subject_id: subjectId, duration_seconds: durationSeconds, note, studied_at: new Date().toISOString() });
+    const id = mockStore.nextSessionId++;
+    mockStore.sessions.set(id, { id, subject_id: subjectId, duration_seconds: durationSeconds, note, studied_at: new Date().toISOString() });
     return id;
   },
-  getSessionsForSubject:   (id: number) => Array.from(store.sessions.values()).filter(s => s.subject_id === id),
-  getTotalSecondsForSubject:(id: number) => Array.from(store.sessions.values()).filter(s => s.subject_id === id).reduce((sum, s) => sum + s.duration_seconds, 0),
-  getTodaysTotalStudySeconds: () => Array.from(store.sessions.values()).reduce((sum, s) => sum + s.duration_seconds, 0),
-  hasStudiedToday:         () => store.sessions.size > 0,
-  getStreak:               () => ({ ...store.streak }),
-  updateStreak:            (updates: any) => { Object.assign(store.streak, updates); },
-  hasMilestoneBeenShown:   (m: number) => store.milestones.has(m),
-  markMilestoneShown:      (m: number) => store.milestones.add(m),
+  getSessionsForSubject:   (id: number) => Array.from(mockStore.sessions.values()).filter(s => s.subject_id === id),
+  getTotalSecondsForSubject:(id: number) => Array.from(mockStore.sessions.values()).filter(s => s.subject_id === id).reduce((sum, s) => sum + s.duration_seconds, 0),
+  getTodaysTotalStudySeconds: () => Array.from(mockStore.sessions.values()).reduce((sum, s) => sum + s.duration_seconds, 0),
+  hasStudiedToday:         () => mockStore.sessions.size > 0,
+  getStreak:               () => ({ ...mockStore.streak }),
+  updateStreak:            (updates: any) => { Object.assign(mockStore.streak, updates); },
+  hasMilestoneBeenShown:   (m: number) => mockStore.milestones.has(m),
+  markMilestoneShown:      (m: number) => mockStore.milestones.add(m),
   getDailyStudyGoalMinutes:() => 180,
   getCachedPremiumStatus:  () => false,
   setCachedPremiumStatus:  jest.fn(),
@@ -67,7 +67,7 @@ jest.mock('../../db/queries', () => ({
 
 jest.mock('../../utils/readiness', () => ({
   calcReadiness: (subject: any) => {
-    const sessions = Array.from(store.sessions.values()).filter(s => s.subject_id === subject.id);
+    const sessions = Array.from(mockStore.sessions.values()).filter(s => s.subject_id === subject.id);
     return sessions.length > 0 ? 25 : 0;
   },
 }));
@@ -124,13 +124,13 @@ describe('Flow: Study session — save — streak update', () => {
 
   it('✓ streak increments from 0 to 1 after first session', () => {
     updateStreakAfterSession();
-    expect(store.streak.current_streak).toBe(1);
+    expect(mockStore.streak.current_streak).toBe(1);
   });
 
   it('✓ streak does not double-increment if called twice same day', () => {
     updateStreakAfterSession();
     updateStreakAfterSession(); // second call same day
-    expect(store.streak.current_streak).toBe(1);
+    expect(mockStore.streak.current_streak).toBe(1);
   });
 
   it('✓ readiness_percent on plan is 0 before any sessions', () => {
@@ -152,18 +152,18 @@ describe('Flow: Study session — save — streak update', () => {
 // ─── Flow 3: Streak decay when user misses a day ─────────────────────────────
 describe('Flow: Streak decay', () => {
   it('✓ streak resets to 0 when user misses 2+ days', () => {
-    store.streak.current_streak  = 5;
-    store.streak.last_study_date = pastDate(2); // 2 days ago
+    mockStore.streak.current_streak  = 5;
+    mockStore.streak.last_study_date = pastDate(2); // 2 days ago
     checkAndDecayStreak();
-    expect(store.streak.current_streak).toBe(0);
+    expect(mockStore.streak.current_streak).toBe(0);
   });
 
   it('✓ streak survives one day gap if rest day was used', () => {
     // Simulate rest day: last_study_date = yesterday (rest day counts as "studied")
-    store.streak.current_streak  = 5;
-    store.streak.last_study_date = pastDate(1); // yesterday
+    mockStore.streak.current_streak  = 5;
+    mockStore.streak.last_study_date = pastDate(1); // yesterday
     checkAndDecayStreak();
-    expect(store.streak.current_streak).toBe(5); // untouched
+    expect(mockStore.streak.current_streak).toBe(5); // untouched
   });
 });
 
@@ -173,28 +173,28 @@ describe('Flow: Rest day', () => {
     // Set up: active streak, last studied yesterday, no rest days used this week
     const monday = new Date();
     monday.setDate(monday.getDate() - monday.getDay() + 1);
-    store.streak.current_streak        = 6;
-    store.streak.last_study_date       = pastDate(1);
-    store.streak.rest_days_used_this_week = 0;
-    store.streak.week_start_date       = monday.toISOString().split('T')[0];
+    mockStore.streak.current_streak        = 6;
+    mockStore.streak.last_study_date       = pastDate(1);
+    mockStore.streak.rest_days_used_this_week = 0;
+    mockStore.streak.week_start_date       = monday.toISOString().split('T')[0];
   });
 
   it('✓ rest day succeeds when conditions are met', () => {
     const result = useRestDay();
     expect(result.success).toBe(true);
-    expect(store.streak.rest_days_used_this_week).toBe(1);
+    expect(mockStore.streak.rest_days_used_this_week).toBe(1);
   });
 
   it('✓ second rest day in same week is blocked', () => {
     useRestDay(); // first rest day
     const result = useRestDay(); // second — should be blocked
     expect(result.success).toBe(false);
-    expect(store.streak.rest_days_used_this_week).toBe(1); // stays at 1
+    expect(mockStore.streak.rest_days_used_this_week).toBe(1); // stays at 1
   });
 
   it('✓ last_study_date set to today after rest day', () => {
     useRestDay();
-    expect(store.streak.last_study_date).toBe(new Date().toISOString().split('T')[0]);
+    expect(mockStore.streak.last_study_date).toBe(new Date().toISOString().split('T')[0]);
   });
 });
 
