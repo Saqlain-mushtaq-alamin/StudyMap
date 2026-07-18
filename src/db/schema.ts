@@ -95,6 +95,12 @@ export function initDatabase(): void {
 
     INSERT OR IGNORE INTO purchase_cache (key, value) VALUES ('is_premium', 'false');
     INSERT OR IGNORE INTO purchase_cache (key, value) VALUES ('last_verified_at', '');
+
+    -- Phase 4: Performance indexes
+    CREATE INDEX IF NOT EXISTS idx_sessions_studied_at
+      ON sessions (studied_at);
+    CREATE INDEX IF NOT EXISTS idx_subjects_exam_date
+      ON subjects (exam_date);
   `);
 }
 
