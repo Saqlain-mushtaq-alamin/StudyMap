@@ -53,10 +53,19 @@ jest.mock('expo-constants', () => ({
   },
 }));
 
-// ─── Mock expo-modules-core Platform ────────────────────────────────────────
-jest.mock('expo-modules-core/src/Platform', () => ({
-  OS: 'ios',
-  select: jest.fn((obj: any) => obj.ios ?? obj.default),
+// ─── Mock expo-modules-core ─────────────────────────────────────────────────
+jest.mock('expo-modules-core', () => ({
+  __esModule: true,
+  default: {
+    Platform: {
+      OS: 'ios',
+      select: jest.fn((obj: any) => obj.ios ?? obj.default),
+    },
+  },
+  Platform: {
+    OS: 'ios',
+    select: jest.fn((obj: any) => obj.ios ?? obj.default),
+  },
 }));
 
 // ─── Mock react-native AccessibilityInfo ─────────────────────────────────────

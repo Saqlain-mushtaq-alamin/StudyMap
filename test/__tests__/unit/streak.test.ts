@@ -164,7 +164,7 @@ describe('useRestDay', () => {
   it('✓ result has a human-readable message', () => {
     mockGetStreak.mockReturnValue({
       id: 1, current_streak: 3, last_study_date: yesterdayStr(),
-      rest_days_used_this_week: 0, week_start_date: todayStr(),
+      rest_days_used_this_week: 0, week_start_date: mondayOfWeek(),
     });
     const result = useRestDay();
     expect(typeof result.message).toBe('string');
