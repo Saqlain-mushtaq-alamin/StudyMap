@@ -6,6 +6,7 @@ import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS, ANIMATION } from '../constan
 import { addSession, updateSessionNote, getSubjectById, getStreak } from '../db/queries';
 import { calcReadiness } from '../utils/readiness';
 import { updateStreakAfterSession, checkForMilestone } from '../utils/streak';
+import { maybeRequestRating } from '../utils/ratingPrompt';
 import { ReadinessBar } from '../components/ReadinessBar';
 import type { StreakMilestone } from '../types';
 
@@ -90,6 +91,9 @@ export default function SessionEndScreen() {
       if (hitMilestone) {
         setMilestone(hitMilestone);
       }
+
+      // 5. Request rating at the right moment (after positive session end)
+      maybeRequestRating(after, updatedStreak.current_streak);
     } catch (error) {
       console.error('[StudyMap] Failed to save session:', error);
     }
