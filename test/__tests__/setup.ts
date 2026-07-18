@@ -73,3 +73,20 @@ jest.mock('react-native/Libraries/Utilities/Platform', () => ({
   OS: 'ios',
   select: jest.fn(obj => obj.ios ?? obj.default),
 }));
+
+// ─── Mock @sentry/react-native ───────────────────────────────────────────────
+jest.mock('@sentry/react-native', () => ({
+  __esModule: true,
+  default: {
+    init: jest.fn(),
+    wrap: jest.fn((component: any) => component),
+    captureException: jest.fn(),
+    setContext: jest.fn(),
+  },
+}));
+
+// ─── Mock expo-store-review ──────────────────────────────────────────────────
+jest.mock('expo-store-review', () => ({
+  isAvailableAsync: jest.fn().mockResolvedValue(true),
+  requestReview:    jest.fn().mockResolvedValue(undefined),
+}));

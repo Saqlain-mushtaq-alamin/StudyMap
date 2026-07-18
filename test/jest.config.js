@@ -8,7 +8,7 @@ module.exports = {
     '<rootDir>/test/__tests__/integration/**/*.test.ts',
   ],
   transformIgnorePatterns: [
-    'node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@unimodules/.*|unimodules|sentry-expo|native-base|react-native-svg)',
+    'node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@unimodules/.*|unimodules|sentry-expo|native-base|react-native-svg|@sentry/react-native)',
   ],
   moduleNameMapper: {
     '^\\.\\./\\.\\./utils/(.*)$': '<rootDir>/src/utils/$1',
@@ -19,7 +19,6 @@ module.exports = {
   setupFiles: ['<rootDir>/test/__tests__/setup.ts'],
   collectCoverageFrom: [
     'src/utils/**/*.ts',
-    'src/db/queries.ts',
     'src/constants/**/*.ts',
     '!**/*.d.ts',
   ],
