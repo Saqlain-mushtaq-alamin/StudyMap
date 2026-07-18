@@ -1,3 +1,4 @@
+import * as Sentry from '@sentry/react-native';
 import { useEffect } from 'react';
 import { Stack, useRouter } from 'expo-router';
 import { initDatabase } from '../db/schema';
@@ -6,7 +7,14 @@ import { checkAndDecayStreak } from '../utils/streak';
 import { configureNotificationHandler, refreshNotificationContent } from '../utils/notifications';
 import { initialisePurchases, refreshPremiumStatus } from '../utils/premium';
 
-export default function RootLayout() {
+Sentry.init({
+  dsn: 'https://REPLACE_WITH_YOUR_KEY@o0.ingest.sentry.io/0',
+  tracesSampleRate: 0.2,
+  debug: __DEV__,
+  enabled: !__DEV__,
+});
+
+export default Sentry.wrap(function RootLayout() {
   const router = useRouter();
 
   useEffect(() => {
@@ -51,4 +59,4 @@ export default function RootLayout() {
       <Stack.Screen name="archive" options={{ title: 'Exam Archive' }} />
     </Stack>
   );
-}
+});
