@@ -6,7 +6,9 @@ import { SCIENCE } from '../constants/science';
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS } from '../constants/theme';
 import { TimerDisplay } from '../components/TimerDisplay';
 import { PomodoroTimer } from '../components/PomodoroTimer';
-import { getPomodoroEnabled } from '../db/queries';
+import { FocusGuardPrompt } from '../components/FocusGuardPrompt';
+import { getPomodoroEnabled, attachDistractionEventsToSession } from '../db/queries';
+import { useFocusGuard } from '../hooks/useFocusGuard';
 import type { PomodoroState } from '../types';
 
 const MIN_SESSION_SECONDS = 60;
@@ -35,6 +37,8 @@ export default function SessionScreen() {
   const pomodoroEnabled = useRef(getPomodoroEnabled()).current;
   const [pomodoroTotalSeconds, setPomodoroTotalSeconds] = useState(0);
   const [pomodoroPhase, setPomodoroPhase] = useState<PomodoroState['phase']>('study');
+
+  const { pendingPrompt, dismissPrompt, allEventIds } = useFocusGuard();
 
   useEffect(() => {
     activateKeepAwakeAsync();
@@ -100,6 +104,7 @@ export default function SessionScreen() {
         subjectColor,
         durationSeconds: String(finalSeconds),
         recommendedMinutes,
+        eventIds: allEventIds.length > 0 ? JSON.stringify(allEventIds) : undefined,
       },
     });
   }
@@ -197,6 +202,13 @@ export default function SessionScreen() {
       <Pressable style={styles.stopButton} onPress={handleStop}>
         <Text style={styles.stopButtonText}>■ Stop &amp; Save</Text>
       </Pressable>
+
+      {pendingPrompt && (
+        <FocusGuardPrompt
+          durationSeconds={pendingPrompt.durationSeconds}
+          onSelect={(reason) => dismissPrompt(reason)}
+        />
+      )}
     </View>
   );
 }
