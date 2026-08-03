@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TextInput, Pressable, Modal, Animated, Accessib
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, SPACING, FONT_SIZE, BORDER_RADIUS, ANIMATION } from '../constants/theme';
-import { addSession, updateSessionNote, getSubjectById, getStreak } from '../db/queries';
+import { addSession, updateSessionNote, getSubjectById, getStreak, attachDistractionEventsToSession, getDistractionEventsForSession } from '../db/queries';
 import { calcReadiness } from '../utils/readiness';
 import { updateStreakAfterSession, checkForMilestone } from '../utils/streak';
 import { maybeRequestRating } from '../utils/ratingPrompt';
@@ -33,11 +33,12 @@ function getMotivationalMessage(seconds: number, readinessPercent: number): stri
 
 export default function SessionEndScreen() {
   const router = useRouter();
-  const { subjectId, subjectName, subjectColor, durationSeconds } = useLocalSearchParams<{
+  const { subjectId, subjectName, subjectColor, durationSeconds, eventIds } = useLocalSearchParams<{
     subjectId: string;
     subjectName: string;
     subjectColor: string;
     durationSeconds: string;
+    eventIds?: string;
   }>();
 
   const [note, setNote] = useState('');
@@ -45,6 +46,7 @@ export default function SessionEndScreen() {
   const [prevReadinessPercent, setPrevReadinessPercent] = useState(0);
   const [milestone, setMilestone] = useState<StreakMilestone | null>(null);
   const [reduceMotion, setReduceMotion] = useState(false);
+  const [distractionSummary, setDistractionSummary] = useState<{ total: number; distractionCount: number } | null>(null);
   const sessionIdRef = useRef<number | null>(null);
   const hasRunRef = useRef(false);
   const emojiScale = useRef(new Animated.Value(1)).current;
@@ -78,6 +80,18 @@ export default function SessionEndScreen() {
       // 1. Save session
       sessionIdRef.current = addSession(subjectIdNum, seconds, null);
 
+      // 1b. Attach distraction events if any
+      if (eventIds) {
+        try {
+          const parsedIds: number[] = JSON.parse(eventIds);
+          if (parsedIds.length > 0 && sessionIdRef.current !== null) {
+            attachDistractionEventsToSession(sessionIdRef.current, parsedIds);
+          }
+        } catch (e) {
+          console.error('[StudyMap] Failed to attach distraction events:', e);
+        }
+      }
+
       // 2. Update streak
       updateStreakAfterSession();
 
@@ -94,6 +108,20 @@ export default function SessionEndScreen() {
 
       // 5. Request rating at the right moment (after positive session end)
       maybeRequestRating(after, updatedStreak.current_streak);
+
+      // 6. Show distraction summary if any events were logged
+      if (sessionIdRef.current !== null && eventIds) {
+        try {
+          const parsedIds: number[] = JSON.parse(eventIds);
+          if (parsedIds.length > 0) {
+            const events = getDistractionEventsForSession(sessionIdRef.current);
+            const distractionCount = events.filter(e => e.self_reported === 'distraction').length;
+            setDistractionSummary({ total: events.length, distractionCount });
+          }
+        } catch (e) {
+          // ignore — summary is non-critical
+        }
+      }
     } catch (error) {
       console.error('[StudyMap] Failed to save session:', error);
     }
@@ -138,6 +166,16 @@ export default function SessionEndScreen() {
       <View style={styles.readinessSection}>
         <ReadinessBar percent={readinessPercent} prevPercent={prevReadinessPercent} animated />
       </View>
+
+      {distractionSummary && distractionSummary.total > 0 && (
+        <View style={styles.distractionSummary}>
+          <Text style={styles.distractionSummaryText}>
+            {distractionSummary.distractionCount === 0
+              ? `You left the app ${distractionSummary.total} time${distractionSummary.total > 1 ? 's' : ''}, but stayed on track.`
+              : `You got distracted ${distractionSummary.distractionCount} time${distractionSummary.distractionCount > 1 ? 's' : ''} this session. That's honest — and honesty is how you improve.`}
+          </Text>
+        </View>
+      )}
 
       <Text style={styles.noteLabel}>What did you cover?</Text>
       <TextInput
@@ -301,5 +339,16 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: FONT_SIZE.base,
     fontWeight: '700',
+  },
+  distractionSummary: {
+    backgroundColor: COLORS.surface,
+    borderRadius: BORDER_RADIUS.md,
+    padding: SPACING.md,
+    marginBottom: SPACING.md,
+  },
+  distractionSummaryText: {
+    fontSize: FONT_SIZE.sm,
+    color: COLORS.textSecondary,
+    lineHeight: 20,
   },
 });
