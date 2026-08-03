@@ -159,9 +159,33 @@ export interface InsightData {
   bestDayLabel: string;
   longestStreak: number;
   currentStreakVsBest: 'equal' | 'below' | 'above';
-  hourlyData: HourlyStudyTotal[];
-  dayOfWeekData: DayOfWeekTotal[];
+  hourlyData: import('../db/queries').HourlyStudyTotal[];
+  dayOfWeekData: import('../db/queries').DayOfWeekTotal[];
 }
 
 // Re-export from db/queries for use in components
 export type { HourlyStudyTotal, DayOfWeekTotal, DailyStudyEntry } from '../db/queries';
+
+// ─── Phase 5 additions (Focus Guard & Notification Control) ────────────────────
+
+export type DistractionCategory = 'social' | 'games' | 'video' | 'messaging' | 'other';
+
+export interface DistractionAppOption {
+  label:    string;
+  category: DistractionCategory;
+  icon:     string;
+  isCommon: boolean;
+}
+
+export interface ActiveDistractionEvent {
+  id:      number;
+  leftAt:  Date;
+}
+
+export type SelfReportReason = 'distraction' | 'brief_check' | 'emergency';
+
+export interface QuietHoursSettings {
+  enabled: boolean;
+  start:   number;  // 0–23
+  end:     number;  // 0–23
+}
