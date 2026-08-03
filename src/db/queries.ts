@@ -481,6 +481,129 @@ export function getLongestStreak(): number {
   return longest;
 }
 
+// ─── DISTRACTION APPS (self-declared list) ───────────────────────────────────
+
+export interface DistractionApp {
+  id: number;
+  label: string;
+  category: string;
+  is_active: number;
+  created_at: string;
+}
+
+export function getActiveDistractionApps(): DistractionApp[] {
+  return db.getAllSync<DistractionApp>(
+    `SELECT * FROM distraction_apps WHERE is_active = 1 ORDER BY label ASC`
+  );
+}
+
+export function addDistractionApp(label: string, category: string): number {
+  const result = db.runSync(
+    `INSERT INTO distraction_apps (label, category) VALUES (?, ?)`,
+    [label.trim(), category]
+  );
+  return result.lastInsertRowId;
+}
+
+export function removeDistractionApp(id: number): void {
+  db.runSync(`UPDATE distraction_apps SET is_active = 0 WHERE id = ?`, [id]);
+}
+
+export function setDistractionAppList(
+  apps: Array<{ label: string; category: string }>
+): void {
+  db.withTransactionSync(() => {
+    db.runSync(`UPDATE distraction_apps SET is_active = 0`);
+    for (const app of apps) {
+      const existing = db.getFirstSync<{ id: number }>(
+        `SELECT id FROM distraction_apps WHERE label = ?`, [app.label]
+      );
+      if (existing) {
+        db.runSync(`UPDATE distraction_apps SET is_active = 1 WHERE id = ?`, [existing.id]);
+      } else {
+        db.runSync(
+          `INSERT INTO distraction_apps (label, category, is_active) VALUES (?, ?, 1)`,
+          [app.label, app.category]
+        );
+      }
+    }
+  });
+}
+
+// ─── DISTRACTION EVENTS ───────────────────────────────────────────────────────
+
+export interface DistractionEvent {
+  id: number;
+  session_id: number | null;
+  left_at: string;
+  returned_at: string | null;
+  duration_seconds: number | null;
+  self_reported: string | null;
+}
+
+export function logDistractionLeave(): number {
+  const result = db.runSync(
+    `INSERT INTO distraction_events (left_at) VALUES (datetime('now','localtime'))`
+  );
+  return result.lastInsertRowId;
+}
+
+export function logDistractionReturn(
+  eventId: number,
+  selfReported: string | null
+): void {
+  const event = db.getFirstSync<{ left_at: string }>(
+    `SELECT left_at FROM distraction_events WHERE id = ?`, [eventId]
+  );
+  if (!event) return;
+
+  const leftAt = new Date(event.left_at);
+  const now = new Date();
+  const durationSeconds = Math.round((now.getTime() - leftAt.getTime()) / 1000);
+
+  db.runSync(
+    `UPDATE distraction_events
+     SET returned_at = datetime('now','localtime'), duration_seconds = ?, self_reported = ?
+     WHERE id = ?`,
+    [durationSeconds, selfReported, eventId]
+  );
+}
+
+export function attachDistractionEventsToSession(sessionId: number, eventIds: number[]): void {
+  db.withTransactionSync(() => {
+    for (const id of eventIds) {
+      db.runSync(`UPDATE distraction_events SET session_id = ? WHERE id = ?`, [sessionId, id]);
+    }
+  });
+}
+
+export function getDistractionEventsForSession(sessionId: number): DistractionEvent[] {
+  return db.getAllSync<DistractionEvent>(
+    `SELECT * FROM distraction_events WHERE session_id = ? ORDER BY left_at ASC`,
+    [sessionId]
+  );
+}
+
+// ─── FOCUS GUARD PREFERENCES ──────────────────────────────────────────────────
+
+export function getFocusGuardEnabled(): boolean {
+  return getPref('focus_guard_enabled') === 'true';
+}
+
+export function getFocusGuardThresholdSeconds(): number {
+  return parseInt(getPref('focus_guard_threshold_seconds') ?? '10', 10);
+}
+
+// ─── QUIET HOURS ──────────────────────────────────────────────────────────────
+
+export function getQuietHours(): { enabled: boolean; start: number; end: number } {
+  return {
+    enabled: getPref('quiet_hours_enabled') === 'true',
+    start:   parseInt(getPref('quiet_hours_start') ?? '22', 10),
+    end:     parseInt(getPref('quiet_hours_end')   ?? '7',  10),
+  };
+}
+
 // ─── DATE HELPERS (private) ─────────────────────────────────────────────────────
 
 function getMonday(weeksBack: number): string {
