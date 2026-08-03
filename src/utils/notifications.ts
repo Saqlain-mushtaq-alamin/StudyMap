@@ -1,6 +1,6 @@
 // utils/notifications.ts
 import * as Notifications from 'expo-notifications';
-import { getActiveSubjects, getReminderSettings } from '../db/queries';
+import { getActiveSubjects, getReminderSettings, getAppState } from '../db/queries';
 import { buildDailyPlan } from './planner';
 import type { PlannedSubject } from '../types';
 
@@ -71,6 +71,10 @@ export async function scheduleDailyReminder(hour: number, minute: number): Promi
  */
 export async function refreshNotificationContent(): Promise<void> {
   try {
+    const mutedUntil = getAppState('reminder_muted_until');
+    const today = new Date().toISOString().split('T')[0];
+    if (mutedUntil === today) return;
+
     const settings = getReminderSettings();
     if (!settings.enabled) return;
     await scheduleDailyReminder(settings.hour, settings.minute);
