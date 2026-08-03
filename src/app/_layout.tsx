@@ -55,6 +55,7 @@ export default Sentry.wrap(function RootLayout() {
       <Stack.Screen name="add-subject" options={{ presentation: 'modal', title: 'Add Subject' }} />
       <Stack.Screen name="subject/[id]" options={{ title: 'Subject Detail' }} />
       <Stack.Screen name="settings" options={{ title: 'Settings', headerBackTitle: 'Back' }} />
+      <Stack.Screen name="focus-guard-setup" options={{ title: 'Focus Guard Setup', headerBackTitle: 'Back' }} />
       <Stack.Screen name="paywall" options={{ headerShown: false, presentation: 'modal' }} />
       <Stack.Screen name="archive" options={{ title: 'Exam Archive' }} />
     </Stack>
