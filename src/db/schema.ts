@@ -96,6 +96,31 @@ export function initDatabase(): void {
     INSERT OR IGNORE INTO purchase_cache (key, value) VALUES ('is_premium', 'false');
     INSERT OR IGNORE INTO purchase_cache (key, value) VALUES ('last_verified_at', '');
 
+    -- Phase 5: Focus Guard & Notification Control
+    CREATE TABLE IF NOT EXISTS distraction_apps (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      label      TEXT    NOT NULL,
+      category   TEXT    NOT NULL,
+      is_active  INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT    NOT NULL DEFAULT (datetime('now','localtime'))
+    );
+
+    CREATE TABLE IF NOT EXISTS distraction_events (
+      id                INTEGER PRIMARY KEY AUTOINCREMENT,
+      session_id        INTEGER,
+      left_at           TEXT    NOT NULL,
+      returned_at       TEXT,
+      duration_seconds  INTEGER,
+      self_reported     TEXT,
+      FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+    );
+
+    INSERT OR IGNORE INTO preferences (key, value) VALUES ('focus_guard_enabled', 'false');
+    INSERT OR IGNORE INTO preferences (key, value) VALUES ('focus_guard_threshold_seconds', '10');
+    INSERT OR IGNORE INTO preferences (key, value) VALUES ('quiet_hours_enabled', 'false');
+    INSERT OR IGNORE INTO preferences (key, value) VALUES ('quiet_hours_start', '22');
+    INSERT OR IGNORE INTO preferences (key, value) VALUES ('quiet_hours_end', '7');
+
     -- Phase 4: Performance indexes
     CREATE INDEX IF NOT EXISTS idx_sessions_studied_at
       ON sessions (studied_at);
